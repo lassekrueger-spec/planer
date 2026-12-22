@@ -85,7 +85,7 @@ const Core = (() => {
   }
 
   /* Slots für eine Aufgabe. need = Minuten, due = Frist (Tag), from = frühestens ab diesem Tag. Zuerst ein Block pro Tag, dann dichter, zuletzt der Fristtag. */
-  function findSlots({ need, due, from, events, S, now, taken = [], reject = [] }) {
+  function findSlots({ need, due, from, events, S, now, taken = [], reject = [], spread = null, avoid = [] }) {
     const today = Math.max(dayOf(now), isD(from) ? num(from) : 0), dd = isD(due) ? num(due) : null, last = dd === null ? today + 21 : dd - 1;
     const list = expand(events, today - 1, Math.max(last, dd || 0, today) + 1), got = [];
     let left = Math.ceil(need / 15) * 15, late = false;
@@ -93,6 +93,16 @@ const Core = (() => {
     const free = d => freeOn(list, d, S, now, [...taken.map(pad), ...got.map(pad), ...reject.map(x => [x.s, x.e])]);
     const size = () => Math.min(left, Math.ceil(left / Math.ceil(left / S.max) / 15) * 15);
     const place = (d, len) => { const f = free(d).find(x => x[1] - x[0] >= len); if (!f) return false; got.push({ s: f[0], e: f[0] + len }); left -= len; return true; };
+    /* Lernen: gleichmäßig bis zur Klausur verteilt statt so früh wie möglich. spread = Versatz von 0 bis 1, damit sich mehrere Fächer abwechseln.
+       Gegen Ende wird es dichter. Volle Tage, Lerntage, Sonntage und die Tage kurz vor einer anderen Klausur oder Präsi (avoid) kommen später dran, höchstens 4 Stunden Lernen am Tag. */
+    if (spread !== null && dd !== null && last >= today) {
+      const n = Math.ceil(left / S.max), D = last - today + 1, sum = (d, f) => list.filter(x => x.day === d && !x.all && f(x)).reduce((q, x) => q + x.e - x.s, 0);
+      const days = Array.from({ length: D }, (_, i) => ({ d: today + i, learn: sum(today + i, x => x.ev.task), busy: sum(today + i, x => !x.ev.task) }));
+      for (let k = 0; k < n && left > 0; k++) {
+        const len = size(), want = today + Math.floor(((k + spread) / n) ** .75 * D), cost = x => Math.abs(x.d - want) + x.learn / 48 + x.busy / 240 + (dow(x.d) === 6 ? 1.5 : 0) + (avoid.includes(x.d) ? 9 : 0);
+        const hit = [...days].sort((x, y) => cost(x) - cost(y) || y.d - x.d).find(x => x.learn + len <= 240 && place(x.d, len)); if (hit) hit.learn += len;
+      }
+    }
     for (let d = today; d <= last && left > 0; d++) place(d, size());
     for (let d = today; d <= last && left > 0; d++) while (left > 0 && place(d, size()));
     const small = Math.min(30, need);

@@ -21,6 +21,7 @@ const stat = s => s.off && s.open ? `Kein Netz. ${s.open === 1 ? 'Eine Änderung
 const back = [];
 function change(list, msg, quiet) {
   if (!ready) { toast('Noch nicht verbunden, bitte kurz warten.'); return false; }
+  const f = follow(list); if (f.length) { list = [...list, ...f]; if (msg) msg += f.some(x => x[1]) ? '\nDer Lernplan ist angepasst' : '\nDer Lernplan ist mit weg'; }
   const old = list.map(([id]) => [id, D.has(id) ? { ...D.get(id) } : null]), was = clashes();
   for (const [id, d] of list) put(id, d && { ...d });
   render();
@@ -35,15 +36,15 @@ function change(list, msg, quiet) {
   else if (msg) toast(msg, 'Rückgängig', undo);
   return true;
 }
-const trouble = () => C.trouble(events(), C.nowAbs()), clashes = () => new Set(trouble().filter(t => t.why === 'clash').map(t => t.x.id));
+const trouble = () => C.trouble(events(), C.nowAbs()).filter(x => !past(D.get(x.x.ev.task)?.exam)), clashes = () => new Set(trouble().filter(t => t.why === 'clash').map(t => t.x.id));
 
 /* ---------- Ansicht ---------- */
 let tab = 'heute', sel = today(), seen = today();
 const small = matchMedia('(max-width:640px)'), wide = matchMedia('(min-width:1400px)'), mon = n => n - C.dow(n);
 function html(el, s) { // schreibt nur bei Änderung und behält den Fokus
   if (el._s === s) return; el._s = s;
-  const a = document.activeElement, k = el.contains(a) && a.dataset.k; el.innerHTML = s;
-  if (k) for (const b of el.querySelectorAll('[data-k]')) if (b.dataset.k === k) { b.focus({ preventScroll: true }); break; }
+  const a = document.activeElement, k = el.contains(a) && a.dataset.k, val = k && a.tagName === 'INPUT' ? a.value : ''; el.innerHTML = s;
+  if (k) for (const b of el.querySelectorAll('[data-k]')) if (b.dataset.k === k) { if (val) b.value = val; b.focus({ preventScroll: true }); break; }
 }
 const range = x => x.all ? 'Ganztägig' : `${h(x.s)}–${h(x.e)}`;
 const ck = (on, a, id, l, dis) => `<button class="ck" role="checkbox" aria-checked="${!!on}" data-a="${a}" data-id="${esc(id)}" data-k="${a}${esc(id)}" aria-label="${esc(l)}" ${dis ? 'disabled' : ''}><i></i></button>`;
@@ -55,15 +56,15 @@ function render() {
   const t = today(); if (t !== seen) { if (sel === seen) sel = t; seen = t; }
   const st = Store.state; ready = st.ready; $('gate').hidden = st.in; $('app').hidden = !st.in; if (!st.in) return gate();
   $('stat').textContent = stat(st);
-  $('heute').hidden = tab !== 'heute'; $('woche').hidden = tab !== 'woche';
+  $('heute').hidden = tab !== 'heute'; $('woche').hidden = tab !== 'woche'; $('uni').hidden = tab !== 'uni';
   for (const a of document.querySelectorAll('#tabs a')) a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  rAlerts(); tab === 'heute' ? rToday() : rWeek();
+  rAlerts(); tab === 'heute' ? rToday() : tab === 'woche' ? rWeek() : rUni();
 }
 function rAlerts() {
   const tr = trouble(), t = today(); let s = '';
   if (tr.length) {
     const a = tr[0], n = tr.length;
-    s += `<div class="al"><p>${n === 1 ? `„${esc(a.x.ev.title)}“ braucht einen neuen Slot` : `${n} Blöcke brauchen einen neuen Slot`}<small>${n > 1 ? esc([...new Set(tr.map(x => x.x.ev.title))].slice(0, 3).join(', ')) : a.why === 'missed' ? `${short(a.x.day)} ${range(a.x)} ist vorbei` : `Kollidiert mit ${esc(a.with.ev.title)}, ${short(a.x.day)}`}</small></p>${n === 1 && a.why === 'missed' ? `<button data-a="blk" data-id="${esc(a.x.id)}">War fertig</button>` : ''}<button class="glow" data-a="replan">Neu einplanen</button></div>`;
+    s += `<div class="al"><p>${n === 1 ? `„${esc(a.x.ev.title)}“ braucht einen neuen Slot` : `${n} Blöcke brauchen einen neuen Slot`}<small>${n > 1 ? esc([...new Set(tr.map(x => x.x.ev.title))].slice(0, 3).join(', ')) : a.why === 'missed' ? `${short(a.x.day)} ${range(a.x)} ist vorbei` : `Kollidiert mit ${esc(a.with.ev.title)}, ${short(a.x.day)}`}</small></p>${n === 1 && a.why === 'missed' ? `<button data-a="blk" data-id="${esc(a.x.id)}">War fertig</button>` : n > 1 && tr.every(x => x.why === 'missed') ? '<button data-a="blks">Waren fertig</button>' : ''}<button class="glow" data-a="replan">Neu einplanen</button></div>`;
   }
   for (const n of C.shortNights(events(), t + (new Date().getHours() < 5 ? 0 : 1), t + 7, S()).slice(0, 2))
     s += `<div class="al"><p>Kurze Nacht auf ${long(n.day)}<small>Zwischen ${h(n.last)} und ${h(n.first)} bleiben nur ${dur(Math.max(0, n.gap))}.</small></p></div>`;
@@ -71,6 +72,7 @@ function rAlerts() {
 }
 
 /* ---------- Heute ---------- */
+const planRow = (x, now, is) => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${is ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? 'Ganztägig' : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? esc(topic(x.ev, x.id) || ', Aufgabe') : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
 function rToday() {
   const t = today(), now = C.nowAbs(), ev = events(), list = C.expand(ev, t, t + 45), day = list.filter(x => x.day === t || (!x.all && x.s < t * C.DAY && x.e > t * C.DAY)), y = new Date().getFullYear();
   $('dd').textContent = fmt(t, { day: 'numeric' }); $('dm').textContent = fmt(t, { month: 'long' }); $('dw').textContent = long(t) + (C.holiday(t) ? ', ' + C.holiday(t) : '');
@@ -81,7 +83,7 @@ function rToday() {
   html($('next'), cur ? `<b>${esc(cur.ev.title)}</b>läuft bis ${h(cur.e)}` : nx ? `<b>${esc(nx.ev.title)}</b>Als Nächstes, ${nx.day === t ? '' : nx.day === t + 1 ? 'morgen ' : short(nx.day) + ' '}${h(nx.s)}${nx.day - t > 1 ? '' : ', ' + inn(nx.s - now)}` : '<b>Alles frei</b>Kein Termin in Sicht');
   sky(day, now);
 
-  const row = x => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${cur === x ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? 'Ganztägig' : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? ', Aufgabe' : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
+  const row = x => planRow(x, now, cur === x);
   let p = day.map(row).join('');
   if (!ready && !D.size) p = '<p class="m">Lädt …</p>';
   else {
@@ -99,7 +101,7 @@ function rToday() {
 
   const T = tasks(), ts = C.str(t), top = T.filter(x => x.top === ts).slice(0, 3);
   for (let i = 0; i < 3; i++) { const x = top[i]; html($('top' + i), x ? item(x, ev) : ''); document.querySelector(`form[data-top="${i}"]`).hidden = !!x; }
-  const open = T.filter(x => !top.includes(x) && (!x.done || x.done === ts)).sort((a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9') || (a.at || 0) - (b.at || 0)), n = open.filter(x => !x.done).length;
+  const open = T.filter(x => !x.exam && !top.includes(x) && (!x.done || x.done === ts)).sort((a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9') || (a.at || 0) - (b.at || 0)), n = open.filter(x => !x.done).length;
   $('todn').textContent = n ? n + ' offen' : ''; html($('todos'), open.map(x => item(x, ev)).join('') || (ready ? '<p class="m">Nichts offen.</p>' : ''));
 
   const H = all('habit').sort((a, b) => (a.at || 0) - (b.at || 0)), m0 = mon(t), did = (h, d) => !!D.get('d_' + C.str(d))?.done?.[h.id];
@@ -160,7 +162,7 @@ function rWeek(again) {
     body += `<div class="dc ${d === t ? 'on' : ''} ${hd ? 'hol' : ''}" data-day="${d}">` + seg[i].map(({ x, s, e: e2, lane, of }) => {
       const hh = Math.max(20, y(e2) - y(s) - 2), o = d * C.DAY;
       return (x.tb && x.s - o === s ? `<i class="tr" style="top:${y(s - x.tb)}px;height:${y(s) - y(s - x.tb)}px" title="Weg"></i>` : '') + (x.ta && x.e - o === e2 ? `<i class="tr" style="top:${y(e2)}px;height:${y(e2 + x.ta) - y(e2)}px" title="Weg"></i>` : '')
-        + `<button class="ev ${ar(x.ev.area)} ${hh < 40 ? 'lo' : hh < 58 ? 'mid' : ''} ${x.ev.task ? 'blk' : ''} ${x.ev.done ? 'done' : ''} ${bad.has(x.id) ? 'bad' : ''}" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="${esc(x.id)}${x.day}" lang="de" style="top:${y(s) + 1}px;height:${hh}px;left:calc(${lane / of * 100}% + 2px);width:calc(${100 / of}% - 4px)"><b>${esc(x.ev.title)}</b><small>${range(x)}</small><i class="rs"></i></button>`;
+        + `<button class="ev ${ar(x.ev.area)} ${hh < 40 ? 'lo' : hh < 58 ? 'mid' : ''} ${x.ev.task ? 'blk' : ''} ${kind(x.ev) === 'kl' ? 'kl' : ''} ${x.ev.done ? 'done' : ''} ${bad.has(x.id) ? 'bad' : ''}" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="${esc(x.id)}${x.day}" lang="de" style="top:${y(s) + 1}px;height:${hh}px;left:calc(${lane / of * 100}% + 2px);width:calc(${100 / of}% - 4px)"><b>${esc(x.ev.title)}</b><small>${range(x)}</small><i class="rs"></i></button>`;
     }).join('') + (d === t && now % 1440 >= h0 * 60 && now % 1440 < h1 * 60 ? `<i class="nl" style="top:${y(now % 1440)}px"></i>` : '') + '</div>';
   }
   html($('cal'), `<div class="ch ${has ? 'has' : ''}" style="--n:${n}">${head}</div><div class="cb" style="--n:${n};--r:${h1 - h0}">${body}</div>`);
@@ -171,6 +173,81 @@ function rWeek(again) {
   const f = Math.ceil($('woche').getBoundingClientRect().bottom + scrollY - (h1 - h0) * H); if (!m && !again && f !== frame) { frame = f; rWeek(true); }
 }
 small.addEventListener('change', render);
+
+/* ---------- Uni ---------- */
+/* Klausur, Präsi oder Abgabe = Termin im Bereich Uni, erkannt am Titel. Fach oder Vorbereitung = Aufgabe mit exam: Termin-id, gelernt wird in deren Blöcken. */
+const KL = /klausur|prüfung|testat|examen/i, PR = /präsi|präsentation|referat|vortrag|abgabe|kolloquium/i, NOX = /vorbereit|lern|besprech|einsicht|anmeld|übung|probe/i;
+const kind = e => e.task || e.rep || ar(e.area) !== 'uni' || NOX.test(e.title) ? '' : KL.test(e.title) ? 'kl' : PR.test(e.title) ? 'pr' : '';
+const past = id => { if (!id) return false; const e = D.get(id); return !e || C.num(e.date) < today(); };
+const nice = s => s.replace(/\s*(?:abschluss)?klausur\s*:?\s*/i, ' ').trim().replace(/^(?:in|zu|für)\s+/i, '') || s, fach = t => t.title.replace(/\s+(?:lernen|vorbereiten)$/i, '');
+const plans = id => tasks().filter(t => t.exam === id), std = m => (m / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 }), unfold = new Set();
+/* Themen eines Lernblocks: die Liste wird gleichmäßig auf die Blöcke verteilt */
+function topic(b, id) {
+  const t = D.get(b.task), T = t?.topics || []; if (!t?.exam) return ''; if (!T.length) return / lernen$/i.test(t.title) ? ', Lernblock' : ', Vorbereitung';
+  const B = blocksOf(b.task), i = B.findIndex(x => x.id === id), a = Math.floor(i * T.length / B.length), l = T.slice(a, Math.max(a + 1, Math.floor((i + 1) * T.length / B.length))).map(x => x.n);
+  return ', ' + l.slice(0, 2).join(', ') + (l.length > 2 ? ` und ${l.length - 2} weitere` : '');
+}
+function score(t, ev) { const b = blocksOf(t.id, ev), done = t.done ? t.min : Math.min(t.min || 0, b.filter(x => x.done).reduce((q, x) => q + len(x), 0)); return { done, min: t.min || 0, nx: b.find(x => !x.done && C.num(x.date) * C.DAY + C.min(x.start) + len(x) > C.nowAbs()), open: rest(t, ev) }; }
+const meter = (v, n, l) => `<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${v}" aria-label="${esc(l)}"><i style="width:${n ? Math.min(100, v / n * 100) : 0}%"></i></div>`;
+const cd = (d, t = today()) => d === t ? '<b>heute</b>' : d === t + 1 ? '<b>morgen</b>' : `<b>${d - t}</b><span>Tage</span>`, whenAt = e => short(C.num(e.date)) + (C.isT(e.start) ? `, ${z(e.start)}–${z(e.end)}` : '');
+function rUni() {
+  const t = today(), now = C.nowAbs(), ev = events(), X = ev.filter(e => kind(e) && C.num(e.date) >= t).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)), E = X.filter(e => kind(e) === 'kl');
+  const nx = E[0]; html($('ut'), nx ? `${C.num(nx.date) === t ? 'Heute' : C.num(nx.date) === t + 1 ? 'Morgen' : `Noch ${C.num(nx.date) - t} Tage bis`} ${esc(nice(nx.title))}` : 'Uni');
+  html($('exams'), E.map((e, i) => {
+    const F = plans(e.id).map(f => ({ f, s: score(f, ev) })), done = F.reduce((q, x) => q + x.s.done, 0), min = F.reduce((q, x) => q + x.s.min, 0);
+    return `<section class="tile ex ${i ? '' : 'nx'}"><button class="xh" data-a="ev" data-id="${esc(e.id)}" data-day="${C.num(e.date)}" data-k="x${esc(e.id)}"><span>${esc(nice(e.title))}<small>${whenAt(e)}</small></span></button><p class="cd">${cd(C.num(e.date))}</p>
+${F.length ? `${meter(done, min, nice(e.title))}<p class="m">${std(done)} von ${std(min)} Stunden gelernt</p>` : ''}<div class="fs">${F.map(({ f, s }) => {
+      const T = f.topics || [], on = unfold.has(f.id), bits = [s.nx ? `Nächster Slot ${C.num(s.nx.date) === t ? 'heute' : short(C.num(s.nx.date))} ${z(s.nx.start)}` : s.done >= s.min && s.min ? 'Geschafft' : 'Kein Slot geplant'];
+      return `<div class="fa"><div class="row"><button class="t" data-a="edit" data-id="${esc(f.id)}" data-k="f${esc(f.id)}">${esc(fach(f))}<small>${bits.join(', ')}</small></button><b>${std(s.done)}<span>/${std(s.min)} Std</span></b></div>${meter(s.done, s.min, fach(f))}
+${s.open > 0 && !f.done ? `<button class="chip" data-a="slot" data-id="${esc(f.id)}">${std(s.open)} Std noch einplanen</button>` : ''}${T.length ? `<button class="fold" data-a="fold" data-id="${esc(f.id)}" data-k="o${esc(f.id)}" aria-expanded="${on}">${T.filter(x => x.done).length} von ${T.length} Themen<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${on ? T.map((x, j) => `<div class="it ${x.done ? 'off' : ''}">${ck(x.done, 'topic', f.id, x.n).replace('data-k="', `data-n="${j}" data-k="${j}`)}<span class="t">${esc(x.n)}</span></div>`).join('') : ''}` : ''}</div>`;
+    }).join('')}</div>${F.length ? '' : `<button class="glow" data-a="study" data-id="${esc(e.id)}">Lernplan mit 8 Stunden anlegen</button>`}
+<form class="addf" data-exam="${esc(e.id)}"><input maxlength="120" autocomplete="off" aria-label="Fach für ${esc(nice(e.title))}" placeholder="Fach dazu, zum Beispiel Statistik 8h" data-k="n${esc(e.id)}"></form></section>`;
+  }).join('') || (ready ? '<section class="tile"><p class="m">Noch keine Klausur eingetragen. Schreib oben zum Beispiel „Klausur Statistik 15.2. 10–12 Uhr“.</p></section>' : ''));
+
+  const P = X.filter(e => kind(e) === 'pr').map(e => [e.date + e.start, () => { const f = plans(e.id)[0], s = f && score(f, ev); return `<div class="it"><button class="t" data-a="ev" data-id="${esc(e.id)}" data-day="${C.num(e.date)}">${esc(e.title)}<small>${whenAt(e)}${s ? s.nx ? `, Vorbereitung ${C.num(s.nx.date) === t ? 'heute' : short(C.num(s.nx.date))} ${z(s.nx.start)}` : s.done >= s.min ? ', vorbereitet' : '' : ''}</small></button>${f ? `<button class="chip" data-a="edit" data-id="${esc(f.id)}">${std(s.done)}/${std(s.min)} Std</button>` : `<button class="chip" data-a="study" data-id="${esc(e.id)}">Vorbereiten</button>`}<p class="cd s">${cd(C.num(e.date))}</p></div>`; }]);
+  const A = tasks().filter(x => !x.exam && ar(x.area) === 'uni' && x.due && (!x.done || x.done === C.str(t))).map(x => [x.due, () => item(x, ev)]);
+  html($('dues'), [...P, ...A].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]()).join('') || '<p class="m">Nichts offen. „Abgabe Hausarbeit 15.3.“ landet zum Beispiel hier.</p>');
+
+  const ids = new Set(tasks().filter(x => x.exam).map(x => x.id)), L = C.expand(ev.filter(e => ids.has(e.task)), t, t + 200); let d = 0;
+  html($('learn'), L.filter(x => x.day === t || !x.ev.done && x.s > now).slice(0, small.matches ? 4 : Math.max(3, Math.min(6, Math.floor((innerHeight - 600) / 130)))).map(x => (x.day !== d ? `<p class="up">${(d = x.day) === t ? 'Heute' : d === t + 1 ? 'Morgen' : fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</p>` : '') + planRow(x, now)).join('') || '<p class="m">Gerade ist nichts geplant.</p>');
+
+  /* Wochen von heute bis zur letzten Klausur oder zum letzten Lernblock */
+  const m0 = mon(t), end = Math.max(m0 + 34, ...X.map(e => C.num(e.date)), ...L.map(x => x.day)), W = []; const all2 = C.expand(ev.filter(e => ids.has(e.task)), m0, end);
+  for (let m = m0; m <= end && W.length < 16; m += 7) { const l = all2.filter(x => x.day >= m && x.day < m + 7), y = l.filter(x => x.ev.done).reduce((q, x) => q + x.e - x.s, 0); W.push({ m, y, p: l.reduce((q, x) => q + x.e - x.s, 0) - y, x: E.filter(e => C.num(e.date) >= m && C.num(e.date) < m + 7) }); }
+  const top = Math.max(240, ...W.map(w => w.y + w.p));
+  html($('weeks'), W.map(w => { const l = `Woche ab ${short(w.m)}: ${std(w.y)} Std gelernt, ${std(w.p)} Std geplant${w.x.length ? ', Klausur ' + w.x.map(e => nice(e.title)).join(' und ') : ''}`; return `<button data-a="go" data-day="${w.m === m0 ? t : w.m}" class="${w.m === m0 ? 'on' : ''}" title="${esc(l)}" aria-label="${esc(l)}"><em>${w.y + w.p ? std(w.y + w.p) : ''}</em><span style="height:${(w.y + w.p) / top * 100}%">${w.p ? `<i style="flex:${w.p}"></i>` : ''}${w.y ? `<i class="y" style="flex:${w.y}"></i>` : ''}</span><b>${fmt(w.m, { day: 'numeric' })}<small>${fmt(w.m, { month: 'short' }).replace('.', '')}</small></b><u class="${w.x.length ? 'x' : ''}"></u></button>`; }).join(''));
+}
+/* Lernzeit anlegen. phase verteilt mehrere Fächer versetzt */
+const LEAD = 28, startOf = d => C.str(Math.max(today(), C.num(d) - LEAD));
+function study(id, name, min) {
+  const e = D.get(id); if (!e) return; const kl = kind(e) === 'kl', F = plans(id), title = `${name || (kl ? nice(e.title) : e.title.split(':')[0])} ${kl ? 'lernen' : 'vorbereiten'}`; if (F.some(f => f.title.toLowerCase() === title.toLowerCase())) return toast('Das Fach steht schon drin.');
+  const k = 't_' + uid(), n = { t: 'task', title: title.slice(0, 160), area: 'uni', due: e.date, min: min || (kl ? 480 : 240), exam: id, from: startOf(e.date), at: Date.now() }, r = assign([{ id: k, t: n, need: n.min, phase: F.length ? (F.length % 3 + .5) / 3 : .5 }]);
+  change([[k, n], ...r.list], r.lines.join('\n'), true); return true;
+}
+/* Klausur verschoben oder gelöscht: Fächer und offene Lernblöcke ziehen mit */
+function follow(list) {
+  const own = new Set(list.map(x => x[0])), out = [];
+  for (const [id, d] of list) {
+    const o = D.get(id); if (o?.t !== 'event' || o.task) continue; const F = tasks().filter(t => t.exam === id && !own.has(t.id)); if (!F.length) continue;
+    if (!d) { for (const f of F) out.push([f.id, null], ...blocksOf(f.id).filter(b => !own.has(b.id)).map(b => [b.id, null])); continue; }
+    if (d.date === o.date) continue;
+    const p = F.map((f, i) => { const n = { ...f, due: d.date, from: startOf(d.date) }, b = blocksOf(f.id).filter(b => !b.done && !own.has(b.id)); out.push([f.id, n]); return { id: f.id, t: n, need: b.reduce((q, x) => q + len(x), 0), drop: b.map(x => x.id), phase: (i + .5) / F.length }; }).filter(x => x.need);
+    const evs = events().filter(e => !own.has(e.id)); for (const [k, x] of list) if (x?.t === 'event') evs.push({ ...x, id: k }); out.push(...assign(p, evs).list);
+  }
+  return out;
+}
+function editFach(id) {
+  const o = D.get(id), bl = blocksOf(id), kl = / lernen$/i.test(o.title), T = o.topics || [], HR = [60, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1200, 1500, 1800, 2400], mins = HR.includes(o.min) ? HR : [...HR, o.min].sort((a, b) => a - b);
+  open(`<h2>${esc(fach(o))}</h2><label>Name<input id="f_t" required maxlength="140" autocomplete="off" value="${esc(fach(o))}"></label><div class="two"><label>${kl ? 'Lernzeit' : 'Vorbereitung'} insgesamt<select id="f_m">${opt(mins.map(k => [k, std(k) + ' Std']), o.min)}</select></label><label>Slots ab<input type="date" id="f_d" value="${esc(o.from)}"></label></div>
+<label>Themen, eins pro Zeile<textarea id="f_b" class="big" maxlength="6000">${esc(T.map(x => x.n).join('\n'))}</textarea></label>
+${bl.length ? `<p class="up">Im Kalender</p>${bl.map(b => `<div class="it ${b.done ? 'off' : ''}"><button type="button" class="t" data-a="ev" data-id="${esc(b.id)}" data-day="${C.num(b.date)}">${short(C.num(b.date))}<small>${esc(z(b.start))}–${esc(z(b.end))}${T.length ? esc(topic(b, b.id)) : ''}</small></button></div>`).join('')}` : ''}
+<div class="end"><button class="del l" value="del" formnovalidate>Löschen</button><button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
+    if (a === 'x') return dlg.close(); if (a === 'del') { dlg.close(); return change([[id, null], ...bl.map(b => [b.id, null])], 'Gelöscht'); }
+    const name = v('f_t'); if (!name) return say('Das Fach braucht einen Namen.'); const seen = new Set(), topics = $('f_b').value.split('\n').map(s => s.replace(/^\s*(?:[-*•–]|\d+[.)])\s+/, '').trim().slice(0, 160)).filter(s => s && !seen.has(s) && seen.add(s)).slice(0, 80).map(n => ({ n, done: !!T.find(x => x.n === n)?.done }));
+    const n = { ...o, title: `${name} ${kl ? 'lernen' : 'vorbereiten'}`, min: +v('f_m'), from: C.isD(v('f_d')) ? v('f_d') : o.from, topics }, open = bl.filter(b => !b.done), re = n.min !== o.min || n.from !== o.from, drop = re ? open.map(b => b.id) : [], need = Math.max(0, n.min - bl.filter(b => b.done).reduce((q, b) => q + len(b), 0)), l = [[id, n], ...renamed(n, bl, drop)];
+    const r = re && need ? assign([{ id, t: n, need, drop }]) : { list: drop.map(d => [d, null]), lines: [] }; dlg.close(); change([...l, ...r.list], r.lines.join('\n') || 'Gespeichert', true);
+  }); F.onchange = null;
+}
 
 /* Verschieben und Verlängern: Maus sofort, Finger nach langem Druck */
 let drag = null, noClick = 0;
@@ -275,6 +352,7 @@ function refit(o, n, bl) {
 }
 const renamed = (n, bl, drop) => bl.filter(b => !drop.includes(b.id) && (b.title !== n.title || b.area !== n.area)).map(b => [b.id, { ...b, title: n.title, area: n.area }]);
 function editTask(id, pre) {
+  if (id && D.get(id)?.exam) return editFach(id);
   const o = id ? D.get(id) : { t: 'task', title: '', area: 'privat', due: '', min: 60, ...pre }, bl = id ? blocksOf(id) : [];
   open(`<h2>${id ? 'Aufgabe' : 'Neue Aufgabe'}</h2><label>Titel<input id="f_t" required maxlength="160" autocomplete="off" value="${esc(o.title)}"></label>${areaSeg(o.area)}
 <div class="two"><label>Fertig bis<input type="date" id="f_d" value="${esc(o.due)}"></label><label>Dauer insgesamt<select id="f_m">${durOpt(o.min || 0, 1)}</select></label></div>
@@ -312,7 +390,7 @@ function settings() {
 function assign(list, evs = events(), word = '') {
   const gone = new Set(list.flatMap(p => p.drop || [])), ev = evs.filter(e => !gone.has(e.id)), out = [], lines = []; let miss = 0, first = Infinity;
   for (const p of [...list].sort((a, b) => ((a.t || D.get(a.id)).due || '9').localeCompare((b.t || D.get(b.id)).due || '9'))) {
-    const t = p.t || D.get(p.id), over = t.due && C.num(t.due) < today(), r = C.findSlots({ need: p.need, due: over ? '' : t.due, from: p.from, events: ev, S: S(), now: C.nowAbs(), reject: p.reject || [] });
+    const t = p.t || D.get(p.id), over = t.due && C.num(t.due) < today(), sib = t.exam ? plans(t.exam).map(x => x.id) : [], r = C.findSlots({ need: p.need, due: over ? '' : t.due, from: p.from || t.from, spread: t.exam ? p.phase ?? (Math.max(0, sib.indexOf(p.id)) + .5) / Math.max(1, sib.length) : null, avoid: t.exam ? evs.filter(e => e.id !== t.exam && kind(e)).flatMap(e => (kind(e) === 'kl' ? [0, 1, 2] : [0, 1]).map(i => C.num(e.date) - i)) : [], events: ev, S: S(), now: C.nowAbs(), reject: p.reject || [] });
     for (const b of r.blocks) { const id = 'b_' + uid(), d = { t: 'event', task: p.id, title: t.title, area: ar(t.area), date: C.str(C.dayOf(b.s)), start: C.hm(b.s), end: C.hm(b.e), at: Date.now() }; if (p.no) d.no = p.no; out.push([id, d]); ev.push({ ...d, id }); first = Math.min(first, C.dayOf(b.s)); }
     if (r.blocks.length) for (const d of p.drop || []) out.push([d, null]);
     const n = r.blocks.length, at = r.blocks.slice(0, 3).map(b => `${C.dayOf(b.s) === today() ? 'heute' : short(C.dayOf(b.s))} ${h(b.s)}`);
@@ -354,7 +432,9 @@ function enter(text, src) {
   text = text.trim(); if (!text) { toast('Schreib erst etwas auf.'); return false; }
   if (!ready) { toast('Noch nicht verbunden, bitte kurz warten.'); return false; }
   if (/^(bitte\s+)?(alles\s+|letztes\s+)?(rückgängig|undo)(\s+machen)?[.!]?$/i.test(text)) { const u = back.at(-1); u ? (u(), toast('Rückgängig gemacht')) : toast('Es gibt gerade nichts zum Rückgängigmachen.'); return ''; }
-  const items = Lesen.read(text, [...D].map(([id, d]) => ({ ...d, id })), C.nowAbs());
+  /* „Mathe fällt aus“ meint die Vorlesung. Lernblöcke zählen nur mit, wenn es im Text ums Lernen geht. */
+  const lern = /lern|vorbereit/i.test(text), X = new Set(tasks().filter(t => t.exam).map(t => t.id)), docs = [...D].filter(([id, d]) => lern || !X.has(id) && !X.has(d.task)).map(([id, d]) => ({ ...d, id }));
+  const items = Lesen.read(text, docs, C.nowAbs());
   if (src === 'todo') for (const x of items) if (x.type === 'task' && x.guess && !x.due) x.min = 0; // aus der To-do-Liste nur mit Frist oder Dauer in den Kalender
   return commit(items, src) && items.filter(x => x.op === 'missing' && x.src).map(x => x.src).join('\n');
 }
@@ -422,7 +502,8 @@ function commit(items, src = '') {
   if (!ch.size) { toast([...new Set(bad)].slice(0, 5).join('\n') || 'Darin habe ich keinen Eintrag gefunden.'); return false; }
   /* Blöcke, die einem Termin neu im Weg stehen, ziehen gleich mit um. Selbst verschobene bleiben, wo sie sind. */
   const own = new Set(todo.flatMap(p => p.drop || [])), live = todo.filter(p => W.has(p.id) && !W.get(p.id).done), ev = w.evs(), m = new Map();
-  for (const { x, why } of C.trouble(ev, C.nowAbs())) if (why === 'clash' && !was.has(x.id) && !w.fix.has(x.id) && !own.has(x.id) && W.has(x.ev.task)) { const p = m.get(x.ev.task) || { id: x.ev.task, t: W.get(x.ev.task), need: 0, drop: [] }; p.need += x.e - x.s; p.drop.push(x.id); m.set(x.ev.task, p); }
+  for (const { x, why } of C.trouble(ev, C.nowAbs())) if (why === 'clash' && !was.has(x.id) && !w.fix.has(x.id) && !own.has(x.id) && W.has(x.ev.task) && !(ch.has(W.get(x.ev.task).exam) && W.get(W.get(x.ev.task).exam)?.date !== D.get(W.get(x.ev.task).exam)?.date)) { // Klausur mit neuem Datum: das regelt follow()
+    const p = m.get(x.ev.task) || { id: x.ev.task, t: W.get(x.ev.task), need: 0, drop: [] }; p.need += x.e - x.s; p.drop.push(x.id); m.set(x.ev.task, p); }
   const r1 = assign([...m.values()], ev, ' verschoben'), gone = new Set(r1.list.filter(x => !x[1]).map(x => x[0])), r2 = assign(live, [...ev.filter(e => !gone.has(e.id)), ...r1.list.filter(x => x[1]).map(([id, d]) => ({ ...d, id }))]);
   for (const [id, d] of [...r2.list, ...r1.list]) ch.set(id, d);
   const out = [...new Set(bad), ...lines, ...r2.lines, ...r1.lines], first = Math.min(w.first, r2.first); if (src === 'week' && first < Infinity) sel = first;
@@ -440,6 +521,9 @@ function go(t, d) { tab = t; if (d != null) sel = d; if (location.hash !== '#' +
 const ACT = {
   ev: b => editEvent(b.dataset.id, +b.dataset.day), new: () => editEvent(null, 0, tab === 'heute' ? { date: C.str(today()) } : {}), newhabit: () => editHabit(), habit: b => editHabit(b.dataset.id), edit: b => editTask(b.dataset.id),
   resume: b => change([[b.dataset.id, { ...D.get(b.dataset.id), paused: false }]], 'Eingeschaltet'),
+  blks: () => { const l = trouble().map(x => x.x.id), W = new Map(D), g = i => W.get(i), out = new Map(); for (const id of l) for (const [k, d] of tickBlock(id, true, [...W].filter(x => x[1].t === 'event').map(([i, d]) => ({ ...d, id: i })), g)) { W.set(k, d); out.set(k, d); } change([...out], `${l.length} Blöcke erledigt`, true); },
+  study: b => study(b.dataset.id), fold: b => { unfold.has(b.dataset.id) ? unfold.delete(b.dataset.id) : unfold.add(b.dataset.id); render(); },
+  topic: b => { const t = D.get(b.dataset.id); change([[b.dataset.id, { ...t, topics: t.topics.map((x, i) => i === +b.dataset.n ? { ...x, done: !x.done } : x) }]], '', true); },
   blk: b => doneBlock(b.dataset.id), replan: () => replan(), slot: b => { const t = { ...D.get(b.dataset.id), id: b.dataset.id }; const r = assign([{ id: t.id, need: rest(t) }]); r.list.length ? change(r.list, r.lines[0], true) : toast(r.lines[0]); },
   task: b => { const done = !D.get(b.dataset.id).done, l = tickTask(b.dataset.id, done); change(l, done ? (l.some(x => !x[1]) ? 'Erledigt, offene Slots sind wieder frei' : 'Erledigt') : 'Wieder offen', true); },
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
@@ -453,11 +537,12 @@ document.addEventListener('click', e => {
   const c = e.target.closest('.dc'); if (c && ready) { const m = Math.floor(((e.clientY - c.getBoundingClientRect().top) / G.k + G.h0 * 60) / 30) * 30; editEvent(null, 0, { date: C.str(+c.dataset.day), start: C.hm(m), end: C.hm(m + 60) }); }
 });
 for (const a of document.querySelectorAll('#tabs a')) a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.tab, a.dataset.tab === 'heute' ? today() : null); });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['heute', 'woche'].includes(h) && h !== tab) go(h); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['heute', 'woche', 'uni'].includes(h) && h !== tab) go(h); });
 $('plus').onclick = brain; $('sort1').onclick = send; $('gear').onclick = settings; $('brain1').onkeydown = enterKey(send);
 $('jumpd').onchange = e => { if (C.isD(e.target.value)) { sel = C.num(e.target.value); render(); } }; $('jumpd').onclick = e => { try { e.target.showPicker(); } catch (x) {} };
 const field = (f, i, src, go) => { f.onsubmit = e => { e.preventDefault(); if (!i.value.trim()) return; const left = go ? (go(i.value.trim()) ? '' : false) : enter(i.value, src); if (left !== false) i.value = left; }; };
-field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo');
+field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo'); field($('usay'), $('usayi'), 'uni');
+$('exams').addEventListener('submit', e => { e.preventDefault(); const f = e.target, i = f.querySelector('input'), s = i.value.trim(), m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:h|std\.?|stunden?)(?=\s|$)/i), name = s.replace(m?.[0] ?? '', ' ').replace(/\s+lernen\s*$/i, '').replace(/\s+/g, ' ').trim(); if (!name) return; i.value = ''; if (!study(f.dataset.exam, name, m ? Math.min(6000, Math.round(parseFloat(m[1].replace(',', '.')) * 4) * 15) : 0)) i.value = s; });
 for (const f of document.querySelectorAll('.top form')) field(f, f.querySelector('input'), '', s => { const p = Lesen.parse(s, C.nowAbs()), t = p.type === 'task' && p.title; return commit([{ type: 'task', title: t || s, area: p.area, due: t ? p.due : '', min: t && !p.guess ? Math.ceil((p.min || 0) / 15) * 15 : 0, top: C.str(today()) }]); });
 addEventListener('keydown', e => { if (dlg.open || !Store.state.in || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'n') { e.preventDefault(); brain(); } else if (tab === 'woche' && e.key === 'ArrowLeft') ACT.wk({ dataset: { n: -1 } }); else if (tab === 'woche' && e.key === 'ArrowRight') ACT.wk({ dataset: { n: 1 } }); else if (e.key === 't') ACT.now(); });
 setInterval(() => { if (!document.hidden) render(); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
@@ -485,6 +570,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
   const fresh = () => { if (neu && !dlg.open && !rawT && !drag?.on && (document.hidden || Date.now() - t0 < 6000)) { neu = false; location.reload(); } };
   navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) { neu = true; fresh(); } }); document.addEventListener('visibilitychange', fresh);
 }
-{ const h = location.hash.slice(1); if (h === 'woche') tab = 'woche'; }
+{ const h = location.hash.slice(1); if (h === 'woche' || h === 'uni') tab = h; }
 Store.start(render);
 }

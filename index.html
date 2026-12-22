@@ -29,8 +29,9 @@
   <h1>Planer <span>2027</span></h1>
   <nav id="tabs" aria-label="Ansicht">
     <a href="#heute" data-tab="heute"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/></svg>Heute</a>
-    <button id="plus" class="glow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Clear your head</span></button>
     <a href="#woche" data-tab="woche"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Woche</a>
+    <a href="#uni" data-tab="uni"><svg viewBox="0 0 24 24"><path d="M3 9.500L12 5l9 4.500-9 4.500zM7 12v4.500c2.500 2 7.500 2 10 0V12M21 9.500V15"/></svg>Uni</a>
+    <button id="plus" class="glow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Clear your head</span></button>
   </nav>
   <button id="gear" class="ico" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg></button>
 </header>
@@ -85,6 +86,16 @@
   <div id="strip"></div>
   <div id="cal"></div>
   <div id="nums"></div>
+</main>
+
+<main id="uni" hidden>
+  <div id="ubar"><h2 id="ut"></h2><form id="usay"><input id="usayi" maxlength="600" autocomplete="off" aria-label="Neue Klausur, Präsi oder Abgabe" placeholder="Klausur Statistik 15.2. 10–12 Uhr"></form></div>
+  <div id="exams"></div>
+  <div id="urow">
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M12 16v4M8 20h8M8 12l2.500-2.500L13 11l3-3"/></svg>Präsis und Abgaben</h2><div id="dues"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M12 7c-2-1.500-5-2-8-1.500V18c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5.500C17 5 14 5.500 12 7zM12 7v12.500"/></svg>Als Nächstes lernen</h2><div id="learn"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 20v-6M10 20V9M15 20v-9M20 20V5"/></svg>Lernzeit pro Woche<span class="key"><i class="y"></i>gelernt<i></i>geplant</span></h2><div id="weeks"></div><p class="m wl"><i></i>Klausurwoche. Antippen öffnet die Woche.</p></section>
+  </div>
 </main>
 </div>
 
