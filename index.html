@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Planer 2027</title>
+<meta name="description" content="Persönlicher Wochenplaner">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://owhkgzrfixhohusowjmu.supabase.co wss://owhkgzrfixhohusowjmu.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<section id="gate" hidden>
+  <div id="orb" aria-hidden="true"></div>
+  <h1>Planer <span>2027</span></h1>
+  <form id="gform" class="tile"></form>
+</section>
+<div id="app" hidden>
+<header id="bar">
+  <h1>Planer <span>2027</span></h1>
+  <nav id="tabs" aria-label="Ansicht">
+    <a href="#heute" data-tab="heute"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/></svg>Heute</a>
+    <button id="plus" class="glow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Clear your head</span></button>
+    <a href="#woche" data-tab="woche"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Woche</a>
+  </nav>
+  <button id="gear" class="ico" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg></button>
+</header>
+<p id="stat" role="status"></p>
+<div id="tip" class="al" hidden><p>Als App aufs iPhone<small>In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</small></p><button id="tipx">Verstanden</button></div>
+<div id="alerts"></div>
+
+<main id="heute">
+  <section id="hero" class="tile">
+    <svg id="sky" aria-hidden="true"></svg>
+    <div id="date"><b id="dd"></b><p><span id="dm"></span><span id="dw"></span></p></div>
+    <div id="year"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/><circle id="ring" cx="50" cy="50" r="43" pathLength="100" transform="rotate(-90 50 50)"/></svg><b id="yp"></b><p id="yl"></p></div>
+    <p id="next"></p>
+  </section>
+  <section id="dump" class="tile">
+    <h2><svg viewBox="0 0 24 24"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM19 16v4M17 18h4"/></svg><label for="brain1">Clear your head</label></h2>
+    <textarea id="brain1" enterkeyhint="done" maxlength="6000" placeholder="Präsi bearbeiten bis 11.1., Do 14 Uhr Seminar, Mama anrufen, Friseur löschen, Zahnarzt auf Di 15 Uhr verschieben"></textarea>
+    <div class="row"><p class="m">Neues, Änderungen, Löschen: schreiben und Enter.</p><button id="sort1" class="glow">Los</button></div>
+  </section>
+  <div class="col">
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span id="planh">Tagesplan</span><button class="mini" data-a="new" aria-label="Neuer Termin">Neu</button></h2><div id="plan"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 20v-6M10 20V9M15 20v-9M20 20V5"/></svg>Nächste 7 Tage</h2><div id="load"></div></section>
+  </div>
+  <div class="col">
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z"/></svg>Top 3</h2>
+      <div class="top"><div id="top0"></div><form data-top="0"><i></i><input id="topi0" aria-label="Top 1" maxlength="160" autocomplete="off" placeholder="Das Wichtigste"></form></div>
+      <div class="top"><div id="top1"></div><form data-top="1"><i></i><input id="topi1" aria-label="Top 2" maxlength="160" autocomplete="off" placeholder="Dann das"></form></div>
+      <div class="top"><div id="top2"></div><form data-top="2"><i></i><input id="topi2" aria-label="Top 3" maxlength="160" autocomplete="off" placeholder="Und das"></form></div>
+    </section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 7l1.500 1.500L9 6M5 15l1.500 1.500L9 14M12 7.500h7M12 15.500h7"/></svg>To-dos<span class="m" id="todn"></span></h2>
+      <form id="addt"><input id="addi" maxlength="160" autocomplete="off" aria-label="Neues To-do" placeholder="Bericht bis Freitag 3h"><button class="ico" aria-label="Hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></form>
+      <div id="todos"></div></section>
+  </div>
+  <div class="col">
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 12-5l2 2M19 5v4h-4M19 12a7 7 0 0 1-12 5l-2-2M5 19v-4h4"/></svg>Habits<button class="mini" data-a="newhabit" aria-label="Neuer Habit">Neu</button></h2><div id="habits"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M12 4c3.500 4 5.500 6.600 5.500 9.500a5.500 5.500 0 0 1-11 0C6.500 10.600 8.500 8 12 4z"/></svg>Wasser</h2>
+      <div id="water"><button id="glass" data-a="water" data-n="1" aria-label="Ein Glas getrunken"><svg viewBox="0 0 80 104" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4ff"/><stop offset="1" stop-color="#7f90ff"/></linearGradient><clipPath id="wc"><path d="M8 6h64l-7 88a5 5 0 0 1-5 4H20a5 5 0 0 1-5-4z"/></clipPath></defs><g clip-path="url(#wc)"><rect id="wf" x="0" y="0" width="80" height="104" fill="url(#wg)"/></g><path d="M8 6h64l-7 88a5 5 0 0 1-5 4H20a5 5 0 0 1-5-4z" fill="none" stroke="#aab6ff" stroke-opacity=".5" stroke-width="2"/></svg></button>
+      <div><p id="wn"></p><p id="wl" class="m"></p><div class="row"><button class="ico" data-a="water" data-n="-1" aria-label="Ein Glas weniger"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ico glow" data-a="water" data-n="1" aria-label="Ein Glas mehr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div></section>
+  </div>
+</main>
+
+<main id="woche" hidden>
+  <div id="wbar">
+    <button class="ico" data-a="wk" data-n="-1" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
+    <button data-a="now" id="wnow">Heute</button>
+    <button class="ico" data-a="wk" data-n="1" aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
+    <h2 id="wt"></h2>
+    <label id="jump" aria-label="Zu Datum springen"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><input type="date" id="jumpd" aria-label="Zu Datum springen"></label>
+    <form id="say"><input id="sayi" maxlength="600" autocomplete="off" aria-label="Eintrag in eigenen Worten" placeholder="Schreib’s, wie du’s sagst: Zahnarzt Di 16 Uhr"></form>
+    <button class="glow" data-a="new">Neu</button>
+  </div>
+  <div id="strip"></div>
+  <div id="cal"></div>
+  <div id="nums"></div>
+</main>
+</div>
+
+<dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
+<div id="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
+<script src="supabase.js"></script>
+<script src="core.js"></script>
+<script src="lesen.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
