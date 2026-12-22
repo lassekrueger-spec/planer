@@ -122,7 +122,7 @@ const Lesen = (() => {
 
     /* Titel säubern */
     const L = '(?:am|um|bis|von|vom|ab|zum|zur|in|im|für|immer|jeden|dauert|ca\\.?|etwa|jeweils|je|spätestens|und|gegen|auf|dann|wieder|dabei|vor)';
-    t = t.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim(); for (let k = 0; k < 4; k++) t = t.replace(rx(`[\\s,;.:–-]+${L}$|^${L}$`), '').replace(/^[\s,;.:–-]+|[\s,;:–-]+$/g, '').replace(rx(`^${FILL}`), '').replace(/^(?:um|bis|ab|von|vom|immer|jeden|spätestens|(?:ist|steht|findet|kommt|gibt es|haben)(?:\s+(?:der|die|das|ein|eine|mein|meine))?|einen|eine|ein)\s+(?=\S)/i, '').trim();
+    t = t.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim(); for (let k = 0; k < 4; k++) t = t.replace(rx(`[\\s,;.:–-]+${L}$|^${L}$`), '').replace(/^[\s,;.:–-]+|[\s,;:–-]+$/g, '').replace(rx(`^${FILL}`), '').replace(/^(?:um|bis|ab|von|vom)\s+(?=(\S+))/i, (p, w) => text.toLowerCase().includes(p.toLowerCase().trim() + ' ' + w.toLowerCase()) ? p : '').replace(/^(?:immer|jeden|spätestens|(?:ist|steht|findet|kommt|gibt es|haben)(?:\s+(?:der|die|das|ein|eine|mein|meine))?|einen|eine|ein)\s+(?=\S)/i, '').trim();
     t = t.replace(/([^.])\.$/, '$1').replace(/\s*,\s*,\s*/g, ', '); o.bare = !t; o.title = t ? t[0].toUpperCase() + t.slice(1) : '';
     o.area = area(text); o.day = tok.length > 0 || o.days.length > 0 || !!span; o.wd = tok.find(x => x.wd >= 0)?.wd ?? -1; if (tok.some(x => x.said)) o.said = true; o.by = !!by; if (by?.week !== undefined) o.week = by.week;
     if (s !== null) { o.start = C.hm(s); o.end = C.hm(e ?? s + (o.min || 60)); o.long = e !== null || !!o.min; } else if (endOnly && e !== null) o.to = C.hm(e);
