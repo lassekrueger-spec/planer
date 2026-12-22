@@ -13,15 +13,7 @@ const X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', STA
 /* ---------- Speicher: siehe store.js ---------- */
 const D = Store.D, put = Store.put; let ready = false;
 const all = t => { const r = []; for (const [id, d] of D) if (d.t === t) r.push({ ...d, id }); return r; };
-const events = () => [...all('event'), ...apple()], tasks = () => all('task').sort((a, b) => (a.at || 0) - (b.at || 0));
-/* Termine aus Apple: Eintrag „apple“ hält die Links, „apple_JJJJ-MM“ die gelesenen Termine. Nur zum Anzeigen, ids beginnen mit „a:“ */
-const links = () => D.get('apple')?.links || [];
-let apDocs = [], apList = [];
-function apple() {
-  const L = links(), docs = L.length ? [D.get('apple'), ...[...D].filter(([id]) => id.startsWith('apple_')).map(x => x[1])] : [];
-  if (docs.length !== apDocs.length || docs.some((d, i) => d !== apDocs[i])) { const area = new Map(L.map(l => [l.id, ar(l.area)])); apDocs = docs; apList = docs.slice(1).flatMap(d => d.list || []).filter(x => area.has(x.l)).map((x, i) => ({ ...x, t: 'event', area: area.get(x.l), id: 'a:' + i })); }
-  return apList;
-}
+const events = () => all('event'), tasks = () => all('task').sort((a, b) => (a.at || 0) - (b.at || 0));
 const S = () => ({ ...C.DEF, ...(D.get('settings') || {}) });
 const stat = s => s.off && s.open ? `Kein Netz. ${s.open === 1 ? 'Eine Änderung ist' : s.open + ' Änderungen sind'} auf diesem Gerät gespeichert und werden später hochgeladen.` : s.off && !s.ready ? 'Deine Daten sind gerade nicht erreichbar. Ich versuche es weiter.' : '';
 
@@ -53,7 +45,7 @@ function html(el, s) { // schreibt nur bei Änderung und behält den Fokus
   const a = document.activeElement, k = el.contains(a) && a.dataset.k; el.innerHTML = s;
   if (k) for (const b of el.querySelectorAll('[data-k]')) if (b.dataset.k === k) { b.focus({ preventScroll: true }); break; }
 }
-const range = x => x.all ? x.ev.bis ? 'Mehrtägig' : 'Ganztägig' : `${h(x.s)}–${h(x.e)}`;
+const range = x => x.all ? 'Ganztägig' : `${h(x.s)}–${h(x.e)}`;
 const ck = (on, a, id, l, dis) => `<button class="ck" role="checkbox" aria-checked="${!!on}" data-a="${a}" data-id="${esc(id)}" data-k="${a}${esc(id)}" aria-label="${esc(l)}" ${dis ? 'disabled' : ''}><i></i></button>`;
 const blocksOf = (id, ev = events()) => ev.filter(e => e.task === id).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 const len = e => { let l = C.min(e.end) - C.min(e.start); return l <= 0 ? l + C.DAY : l; };
@@ -73,7 +65,6 @@ function rAlerts() {
     const a = tr[0], n = tr.length;
     s += `<div class="al"><p>${n === 1 ? `„${esc(a.x.ev.title)}“ braucht einen neuen Slot` : `${n} Blöcke brauchen einen neuen Slot`}<small>${n > 1 ? esc([...new Set(tr.map(x => x.x.ev.title))].slice(0, 3).join(', ')) : a.why === 'missed' ? `${short(a.x.day)} ${range(a.x)} ist vorbei` : `Kollidiert mit ${esc(a.with.ev.title)}, ${short(a.x.day)}`}</small></p>${n === 1 && a.why === 'missed' ? `<button data-a="blk" data-id="${esc(a.x.id)}">War fertig</button>` : ''}<button class="glow" data-a="replan">Neu einplanen</button></div>`;
   }
-  if (apStat().links?.some(l => l.err === 'weg' && links().some(k => k.id === l.id))) s += '<div class="al"><p>Dein Apple Kalender lässt sich nicht mehr lesen<small>Ist „Öffentlicher Kalender“ auf dem iPhone noch an?</small></p><button data-a="apple">Ansehen</button></div>';
   for (const n of C.shortNights(events(), t + (new Date().getHours() < 5 ? 0 : 1), t + 7, S()).slice(0, 2))
     s += `<div class="al"><p>Kurze Nacht auf ${long(n.day)}<small>Zwischen ${h(n.last)} und ${h(n.first)} bleiben nur ${dur(Math.max(0, n.gap))}.</small></p></div>`;
   html($('alerts'), s);
@@ -90,7 +81,7 @@ function rToday() {
   html($('next'), cur ? `<b>${esc(cur.ev.title)}</b>läuft bis ${h(cur.e)}` : nx ? `<b>${esc(nx.ev.title)}</b>Als Nächstes, ${nx.day === t ? '' : nx.day === t + 1 ? 'morgen ' : short(nx.day) + ' '}${h(nx.s)}${nx.day - t > 1 ? '' : ', ' + inn(nx.s - now)}` : '<b>Alles frei</b>Kein Termin in Sicht');
   sky(day, now);
 
-  const row = x => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${cur === x ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? range(x) : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? ', Aufgabe' : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
+  const row = x => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${cur === x ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? 'Ganztägig' : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? ', Aufgabe' : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
   let p = day.map(row).join('');
   if (!ready && !D.size) p = '<p class="m">Lädt …</p>';
   else {
@@ -184,7 +175,7 @@ small.addEventListener('change', render);
 /* Verschieben und Verlängern: Maus sofort, Finger nach langem Druck */
 let drag = null, noClick = 0;
 $('cal').addEventListener('pointerdown', e => {
-  const el = e.target.closest('.ev'); if (!el || e.button || !ready || el.dataset.id.startsWith('a:')) return;
+  const el = e.target.closest('.ev'); if (!el || e.button || !ready) return;
   const id = el.dataset.id, day = +el.dataset.day, x = C.expand([{ ...D.get(id), id }], day, day).find(i => i.day === day); if (!x) return;
   const r = el.getBoundingClientRect();
   drag = { el, x, id, size: !!e.target.closest('.rs') && e.pointerType === 'mouse', px: e.clientX, py: e.clientY, off: e.clientY - r.top, pid: e.pointerId, s: x.s, e: x.e, touch: e.pointerType !== 'mouse' };
@@ -238,7 +229,6 @@ const REP = [['', 'Einmalig'], ['day', 'Täglich'], ['week', 'Jede Woche'], ['we
 const DURS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, 720], durOpt = (m, none) => { const l = DURS.includes(m) || !m ? DURS : [...DURS, m].sort((a, b) => a - b); return (none ? `<option value="0">Ohne Slot</option>` : '') + opt(l.map(k => [k, dur(k)]), m); };
 
 function editEvent(id, day, pre) {
-  if (id?.startsWith('a:')) return showApple(id, day);
   const o = id ? D.get(id) : { t: 'event', title: '', area: 'privat', date: C.str(sel), start: '10:00', end: '11:00', ...pre }; if (!o) return;
   if (o.task) return editBlock(id);
   const ser = !!(id && o.rep), at = ser ? C.str(day) : o.date, allD = !C.isT(o.start);
@@ -307,47 +297,12 @@ function editHabit(id) {
     if (!v('f_t')) return say('Der Habit braucht einen Namen.'); dlg.close(); change([[id || 'h_' + uid(), { ...o, name: v('f_t'), freq: +v('f_m'), paused: on('f_p'), at: o.at || Date.now() }]], 'Gespeichert');
   }); F.onchange = null;
 }
-/* ---------- Apple Kalender: Links verwalten, Termine holen ---------- */
-const LINK = /(?:webcals?|https?):\/\/(?:[\w-]+\.)*icloud\.com\/[^\s<>"]+/i;
-const APERR = { weg: 'Apple gibt diesen Kalender nicht mehr frei. Prüf auf dem iPhone, ob „Öffentlicher Kalender“ noch an ist, und füg den Link neu ein.', netz: 'Apple war gerade nicht erreichbar. Ich versuche es weiter.', kein: 'Hinter dem Link steckt kein Kalender.', link: 'Das ist kein Kalender-Link von iCloud.' };
-const apStat = () => { try { return JSON.parse(LS('planer_apple')) || {}; } catch (e) { return {}; } };
-let apAt = 0, apRun = null;
-/* age: nur abgleichen, wenn der letzte Lauf so viele Minuten her ist */
-async function pullApple(age) {
-  if (!links().length || !Store.state.in || !ready) return null;
-  if (apRun) { if (age) return apRun; await apRun; } else if (age && Date.now() - apAt < age * 6e4) return null;
-  apAt = Date.now(); apRun = Store.call('kalender').then(r => { if (r?.links) LS('planer_apple', JSON.stringify({ at: Date.now(), links: r.links })); else apAt -= 13 * 6e4; return r?.links ? r : null; }); // ohne Antwort bald noch mal
-  const r = await apRun; apRun = null; render(); return r;
-}
-async function addApple(url, area) {
-  url = url.match(LINK)?.[0]; if (!url) return APERR.link; url = url.replace(/^\w+:/, 'https:'); const L = links(); if (L.length >= 8) return 'Mehr als acht Kalender gehen nicht.';
-  const old = L.find(l => l.url === url), id = old?.id || uid(); change([['apple', { t: 'ical', links: old ? L.map(l => l === old ? { ...l, area: area || l.area } : l) : [...L, { id, url, area: area || 'privat' }] }]], '', true);
-  const r = await pullApple(0), k = r?.links.find(l => l.id === id); if (!k) return 'Der Link ist gespeichert, aber gerade nicht erreichbar. Ich versuche es weiter.';
-  if (k.err && k.err !== 'netz' && !old) { change([['apple', links().length > 1 ? { t: 'ical', links: links().filter(l => l.id !== id) } : null]], '', true); return k.err === 'weg' ? 'Apple kennt diesen Link nicht. Ist „Öffentlicher Kalender“ an und der Link ganz kopiert?' : APERR[k.err]; }
-  if (k.err) return APERR[k.err]; toast(`„${k.name || 'Apple Kalender'}“ ist verbunden, ${k.n === 1 ? 'ein Termin' : k.n + ' Termine'} ab heute`); return '';
-}
-const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.floor(m / 60)} Std` : `am ${short(C.dayOf(C.nowAbs() - m))}`; };
-function appleDlg(url = '') {
-  const L = links(), st = apStat(), how = `<ol class="how"><li>Öffne auf dem iPhone die App Kalender und tippe auf „Kalender“.</li><li>Tippe auf das ⓘ neben deinem eigenen iCloud-Kalender. Geteilte Familienkalender lässt du aus.</li><li>Schalte „Öffentlicher Kalender“ an, tippe auf „Link teilen“ und dann auf „Kopieren“.</li><li>Füg den Link hier ein. Für jeden weiteren Kalender machst du dasselbe noch mal.</li></ol><p class="m">Wer den Link kennt, kann diese Termine lesen. Du kannst ihn am iPhone jederzeit wieder abschalten.</p>`;
-  open(`<h2>Apple Kalender</h2>${L.length ? L.map(l => { const k = st.links?.find(x => x.id === l.id) || {}; return `<div class="it"><i class="dt ${ar(l.area)}"></i><span class="t">${esc(k.name || l.name || 'iCloud-Kalender')}<small class="${k.err && k.err !== 'netz' ? 'w' : ''}">${k.err ? APERR[k.err] : k.n >= 0 ? `${k.n === 1 ? 'Ein Termin' : k.n + ' Termine'} ab heute, abgeglichen ${ago(st.at)}` : 'Wird abgeglichen'}</small></span><button type="button" class="chip" data-a="unlink" data-id="${esc(l.id)}">Entfernen</button></div>`; }).join('') + `<details><summary>So bekommst du den Link</summary>${how}</details>` : `<p class="m">Der Planer zeigt deine Apple-Termine an und plant deine Slots drum herum. Ändern kannst du sie weiter nur in Apple.</p>${how}`}
-<label>${L.length ? 'Weiteren Kalender verbinden' : 'Link'}<input id="f_l" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="webcal://…icloud.com/…" value="${esc(url)}"></label><p class="up">Diese Termine gehören zu</p>${areaSeg('privat')}
-<div class="end">${L.length ? '<button class="quiet l" value="now">Jetzt abgleichen</button>' : ''}<button class="quiet" value="x">Schließen</button><button class="glow" value="ok">Verbinden</button></div>`, async a => {
-    if (a === 'x') return dlg.close(); if (F._busy) return; const b = F.querySelector(`.end [value=${a}]`), l = b.textContent, u = v('f_l'); if (a === 'ok' && !u) return say('Füg erst den Link ein.');
-    F._busy = true; b.textContent = 'Moment …'; say(''); const err = a === 'now' ? await pullApple(0) ? '' : 'Gerade nicht erreichbar. Ich versuche es weiter.' : await addApple(u, pick('area')); F._busy = false;
-    if (!dlg.open || !b.isConnected) return err && toast(err); b.textContent = l; err ? say(err) : a === 'now' ? (appleDlg(), toast('Abgeglichen')) : dlg.close();
-  }); F.onchange = null;
-}
-function showApple(id, day) {
-  const o = apple().find(x => x.id === id), x = o && C.expand([o], day, day).find(i => i.day === day); if (!x) return;
-  open(`<h2>${esc(o.title)}</h2><p>${long(day)}, ${fmt(day, { day: 'numeric', month: 'long' })}, ${range(x).replace(/^[GM]/, c => c.toLowerCase())}</p>${o.ort ? `<p class="m">${esc(o.ort)}</p>` : ''}<p class="m" style="margin-top:14px">Dieser Termin kommt aus deinem Apple Kalender. Wenn du ihn dort änderst oder löschst, zieht der Planer nach.</p><div class="end"><button class="glow" value="ok">Schließen</button></div>`, () => dlg.close()); F.onchange = null;
-}
 function settings() {
   const s = S(), hrs = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, a + i + ' Uhr']);
   open(`<h2>Regeln für Slots</h2><div class="two"><label>Frühestens<select id="f_a">${opt(hrs(5, 14), s.from)}</select></label><label>Spätestens<select id="f_b">${opt(hrs(15, 24), s.to)}</select></label>
 <label>Schlaf bleibt frei<select id="f_sl">${opt([6, 7, 8, 9, 10].map(n => [n, n + ' Stunden']), s.sleep)}</select></label><label>Abstand zu Terminen<select id="f_bu">${opt([0, 15, 30, 45].map(n => [n, n + ' Min']), s.buf)}</select></label>
 <label>Höchstens am Stück<select id="f_mx">${opt([60, 90, 120, 180].map(n => [n, dur(n)]), s.max)}</select></label><label>Gläser Wasser am Tag<select id="f_wa">${opt([4, 5, 6, 7, 8, 9, 10, 12].map(n => [n, n]), s.water)}</select></label></div>
 <label class="sw" style="margin-top:14px"><input type="checkbox" id="f_f" ${s.free ? 'checked' : ''}>Feiertage, Heiligabend und Silvester freihalten</label>
-<p class="up">Apple Kalender</p><div class="row"><span class="m">${links().length ? `${links().length === 1 ? 'Ein Kalender' : links().length + ' Kalender'} verbunden` : 'Noch nicht verbunden'}</span><button type="button" class="chip" data-a="apple">${links().length ? 'Ansehen' : 'Verbinden'}</button></div>
 <p class="up">Konto</p><p class="m">${esc(Store.state.mail)}</p>
 <div class="end"><button class="del l" value="out">Abmelden</button><button class="quiet" value="x">Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => { if (a === 'out') return Store.logout().then(ok => ok ? dlg.close() : say('Es ist noch nicht alles hochgeladen. Versuch es mit Netz noch mal.')); dlg.close(); if (a === 'ok') change([['settings', { t: 'settings', from: +v('f_a'), to: +v('f_b'), sleep: +v('f_sl'), buf: +v('f_bu'), max: +v('f_mx'), water: +v('f_wa'), free: on('f_f') }]], 'Gespeichert'); }); F.onchange = null;
 }
@@ -399,11 +354,7 @@ function enter(text, src) {
   text = text.trim(); if (!text) { toast('Schreib erst etwas auf.'); return false; }
   if (!ready) { toast('Noch nicht verbunden, bitte kurz warten.'); return false; }
   if (/^(bitte\s+)?(alles\s+|letztes\s+)?(rückgängig|undo)(\s+machen)?[.!]?$/i.test(text)) { const u = back.at(-1); u ? (u(), toast('Rückgängig gemacht')) : toast('Es gibt gerade nichts zum Rückgängigmachen.'); return ''; }
-  if (/webcals?:|\/published\//i.test(text) && LINK.test(text)) { addApple(text).then(e => e && (toast(e), setRaw(text))); toast('Kalender wird verbunden …'); return ''; }
-  const own = [...D].map(([id, d]) => ({ ...d, id })), now = C.nowAbs(), items = apple().length ? Lesen.split(text, now, own.filter(d => d.t === 'habit').map(d => d.name.toLowerCase())).flatMap(s => {
-    const r = Lesen.read(s, own, now), no = r.some(x => x.op === 'missing'), a = r.some(x => !x.op || x.op === 'missing') && Lesen.read(s, apple(), now).find(x => x.op && x.op !== 'missing' && (no || x.op === 'delete'));
-    return a ? [{ op: 'missing', title: `„${a.title}“ steht in deinem Apple Kalender, ändere es bitte dort` }] : r;
-  }) : Lesen.read(text, own, now);
+  const items = Lesen.read(text, [...D].map(([id, d]) => ({ ...d, id })), C.nowAbs());
   if (src === 'todo') for (const x of items) if (x.type === 'task' && x.guess && !x.due) x.min = 0; // aus der To-do-Liste nur mit Frist oder Dauer in den Kalender
   return commit(items, src) && items.filter(x => x.op === 'missing' && x.src).map(x => x.src).join('\n');
 }
@@ -449,7 +400,7 @@ function commit(items, src = '') {
   const W = new Map(D), ch = new Map(), lines = [], bad = [], todo = [], was = clashes(); let n = 0;
   const w = {
     first: Infinity, todo, fix: new Set(), get: id => W.get(id), set: (id, d) => { d ? W.set(id, d) : W.delete(id); ch.set(id, d); },
-    evs: () => { const r = [...apple()]; for (const [id, d] of W) if (d.t === 'event') r.push({ ...d, id }); return r; },
+    evs: () => { const r = []; for (const [id, d] of W) if (d.t === 'event') r.push({ ...d, id }); return r; },
     also: (d, id) => { const day = C.num(d.date), me = C.expand([{ ...d, id }], day, day)[0], hit = me && !me.all && C.expand(w.evs().filter(e => !e.task && e.id !== id), day - 1, day + 1).find(y => !y.all && y.s < me.e && y.e > me.s); return hit ? `, gleichzeitig mit ${hit.ev.title}` : ''; },
   };
   for (const x of items) if (x.op) {
@@ -494,7 +445,6 @@ const ACT = {
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
   dot: b => { const d = C.str(+b.dataset.day), o = dayDoc(d), done = { ...o.done }; done[b.dataset.id] ? delete done[b.dataset.id] : done[b.dataset.id] = true; change([['d_' + d, { ...o, done }]], '', true); },
   water: b => { const d = C.str(today()), o = dayDoc(d); change([['d_' + d, { ...o, water: Math.max(0, Math.min(30, (o.water || 0) + +b.dataset.n)) }]], '', true); },
-  apple: () => appleDlg(), unlink: b => { const L = links().filter(l => l.id !== b.dataset.id); change([['apple', L.length ? { t: 'ical', links: L } : null], ...[...D].filter(([id]) => id.startsWith('apple_')).map(([id, d]) => { const list = d.list.filter(x => x.l !== b.dataset.id); return [id, list.length ? { ...d, list } : null]; })], 'Kalender entfernt', true); appleDlg(); },
   wk: b => { sel += 7 * +b.dataset.n; render(); }, day: b => { sel = +b.dataset.day; render(); }, now: () => { sel = today(); render(); }, go: b => go('woche', +b.dataset.day),
 };
 document.addEventListener('click', e => {
@@ -510,7 +460,7 @@ const field = (f, i, src, go) => { f.onsubmit = e => { e.preventDefault(); if (!
 field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo');
 for (const f of document.querySelectorAll('.top form')) field(f, f.querySelector('input'), '', s => { const p = Lesen.parse(s, C.nowAbs()), t = p.type === 'task' && p.title; return commit([{ type: 'task', title: t || s, area: p.area, due: t ? p.due : '', min: t && !p.guess ? Math.ceil((p.min || 0) / 15) * 15 : 0, top: C.str(today()) }]); });
 addEventListener('keydown', e => { if (dlg.open || !Store.state.in || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'n') { e.preventDefault(); brain(); } else if (tab === 'woche' && e.key === 'ArrowLeft') ACT.wk({ dataset: { n: -1 } }); else if (tab === 'woche' && e.key === 'ArrowRight') ACT.wk({ dataset: { n: 1 } }); else if (e.key === 't') ACT.now(); });
-setInterval(() => { if (!document.hidden) { render(); pullApple(15); } }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); pullApple(2); } }); addEventListener('online', () => pullApple(2));
+setInterval(() => { if (!document.hidden) render(); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 /* ---------- Anmelden ---------- */
 let gm = '', code = ''; { const m = location.hash.match(/^#start=([\w-]+)$/); if (m) { code = m[1]; gm = 'neu'; } }
@@ -536,5 +486,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
   navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) { neu = true; fresh(); } }); document.addEventListener('visibilitychange', fresh);
 }
 { const h = location.hash.slice(1); if (h === 'woche') tab = 'woche'; }
-Store.start(() => { render(); if (!apAt && !Store.state.off) pullApple(15); });
+Store.start(render);
 }

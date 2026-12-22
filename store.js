@@ -51,7 +51,7 @@ const Store = (() => {
   const soon = () => { clearTimeout(pullT); pullT = setTimeout(pull, 250); };
   const sync = async () => { if (!uid) return; await push(); await pull(); };
 
-  function wipe() { D.clear(); q.clear(); touched.clear(); cur = ''; ready = false; for (const k of ['daten', 'offen', 'stand', 'konto', 'apple']) set(k, null); }
+  function wipe() { D.clear(); q.clear(); touched.clear(); cur = ''; ready = false; for (const k of ['daten', 'offen', 'stand', 'konto']) set(k, null); }
   function load() { for (const [id, d] of get('daten') || []) D.set(id, d); for (const [id, d] of get('offen') || []) q.set(id, d); cur = get('stand') || ''; if (D.size) ready = true; }
   function signed(u) {
     const known = get('konto'); if (known && known.id !== u.id) wipe();
@@ -62,6 +62,7 @@ const Store = (() => {
   function out() { uid = ''; if (chan) { sb.removeChannel(chan); chan = null; } onChange(); }
 
   function start(cb) {
+    set('apple', null); // Rest vom früheren Apple-Sync
     onChange = cb; const known = get('konto'); if (known) { uid = known.id; load(); } // sofort zeigen, was auf dem Gerät liegt
     sb = supabase.createClient(URL0, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'planer_login' } }); onChange();
     sb.auth.onAuthStateChange((ev, s) => setTimeout(() => { if (s?.user) { if (ev !== 'TOKEN_REFRESHED' || !uid || off || !chan) signed(s.user); } else if (ev === 'SIGNED_OUT' || !localStorage.getItem('planer_login')) out(); else { off = true; onChange(); } }, 0));
@@ -76,7 +77,5 @@ const Store = (() => {
     return { email: 'Die E-Mail-Adresse stimmt so nicht.', password: 'Das Passwort braucht mindestens 8 Zeichen und darf nicht zu einfach sein.', code: 'Der Startcode stimmt nicht. Öffne den Link aus dem Chat noch mal.', exists: 'Es gibt schon ein Konto. Melde dich damit an.' }[w] || 'Das hat nicht geklappt. Probier es gleich noch mal.';
   }
   async function logout() { await push(); if (q.size) return false; await sb.auth.signOut({ scope: 'local' }); wipe(); out(); return true; }
-  /* Edge Function mit dem eigenen Login aufrufen. null = gerade nicht erreichbar */
-  async function call(name) { try { await push(); if (q.size) return null; const { data, error } = await sb.functions.invoke(name, { body: {} }); if (error) return null; await pull(); return data; } catch (e) { return null; } }
-  return { D, put, start, login, register, logout, sync, call, get state() { return { in: !!uid, ready: ready && !!uid, off, open: q.size, mail: get('konto')?.mail || '' }; } };
+  return { D, put, start, login, register, logout, sync, get state() { return { in: !!uid, ready: ready && !!uid, off, open: q.size, mail: get('konto')?.mail || '' }; } };
 })();

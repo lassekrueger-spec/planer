@@ -41,8 +41,8 @@ const Core = (() => {
       if (step && a - 1 > d0) d = d0 + Math.ceil((a - 1 - d0) / step) * step;
       for (; d <= Math.min(end, b); d += step || 1e9) {
         if (ex.includes(str(d))) continue;
-        const all = !isT(ev.start), s = d * DAY + (all ? ev.von || 0 : min(ev.start)); // von, bis: mehrtägiger Termin mit Uhrzeit
-        let e = all ? d * DAY + (ev.bis || DAY) : isT(ev.end) ? d * DAY + min(ev.end) : s + 60;
+        const all = !isT(ev.start), s = d * DAY + (all ? 0 : min(ev.start));
+        let e = all ? s + DAY : isT(ev.end) ? d * DAY + min(ev.end) : s + 60;
         if (e <= s) e += DAY;
         if (e > a * DAY) out.push({ id: ev.id, ev, day: d, s, e, all, tb: 0, ta: 0 });
       }
@@ -76,7 +76,7 @@ const Core = (() => {
     let a = Math.max(d * DAY + S.from * 60, n.last + S.sleep * 60, Math.ceil((now + 15) / 15) * 15);
     const b = Math.min(d * DAY + S.to * 60, m.first - S.sleep * 60);
     a = Math.ceil(a / 15) * 15;
-    const busy = list.filter(x => !x.all || x.ev.bis).map(x => [x.s - Math.max(S.buf, x.tb), x.e + Math.max(S.buf, x.ta)]).concat(extra)
+    const busy = list.filter(x => !x.all).map(x => [x.s - Math.max(S.buf, x.tb), x.e + Math.max(S.buf, x.ta)]).concat(extra)
       .filter(x => x[1] > a && x[0] < b).sort((x, y) => x[0] - y[0]);
     const r = [];
     for (const [s, e] of busy) { if (s > a) r.push([a, s]); a = Math.max(a, Math.ceil(e / 15) * 15); }
@@ -108,7 +108,7 @@ const Core = (() => {
     const today = dayOf(now), list = expand(events, today - 60, today + 120), out = [];
     for (const x of list) if (x.ev.task && !x.ev.done && !x.all) {
       if (x.e <= now) { out.push({ x, why: 'missed' }); continue; }
-      const c = list.find(y => !y.ev.task && (!y.all || y.ev.bis) && y.s - y.tb < x.e && y.e + y.ta > x.s);
+      const c = list.find(y => !y.ev.task && !y.all && y.s - y.tb < x.e && y.e + y.ta > x.s);
       if (c) out.push({ x, why: 'clash', with: c });
     }
     return out;
