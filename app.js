@@ -139,8 +139,8 @@ function sky(day, now) {
 const ro = new ResizeObserver(() => skyArg && sky(...skyArg)); ro.observe($('sky')); addEventListener('resize', () => { if (Store.state.in) render(); });
 
 /* ---------- Woche ---------- */
-let G = null; // sichtbares Raster: erste Minute, Pixel pro Minute, Tage
-function rWeek() {
+let G = null, frame = 330; // sichtbares Raster: erste Minute, Pixel pro Minute, Tage. frame = Höhe von allem außer dem Raster
+function rWeek(again) {
   if (drag?.on) return;
   const m = small.matches, a = m ? sel : mon(sel), n = m ? 1 : 7, t = today(), now = C.nowAbs(), ev = events(), m0 = mon(sel), wk = C.expand(ev, m0 - 1, m0 + 7), list = wk.filter(x => x.e > a * C.DAY && x.s < (a + n) * C.DAY), bad = new Set(trouble().map(x => x.x.id));
   const e = m0 + 6, sm = fmt(m0, { month: 'long' }) === fmt(e, { month: 'long' });
@@ -152,7 +152,7 @@ function rWeek() {
     for (const x of list) if (!x.all) { const s = Math.max(x.s - o, 0), e2 = Math.min(x.e - o, C.DAY); if (e2 > 0 && s < C.DAY && !(x.day < d && e2 <= 420)) { l.push({ x, s, e: e2 }); h0 = Math.min(h0, Math.floor(Math.max(0, s - x.tb) / 60)); h1 = Math.max(h1, Math.ceil(e2 / 60)); } }
     seg.push(C.lanes(l));
   }
-  const H = m ? 58 : Math.max(48, Math.min(84, Math.floor((innerHeight - 232) / (h1 - h0)))), y = v => (v - h0 * 60) * H / 60;
+  const H = m ? 58 : Math.max(24, Math.min(90, Math.floor((innerHeight - frame) / (h1 - h0)))), y = v => (v - h0 * 60) * H / 60;
   let head = '<div></div>', body = `<div class="hrs">${Array.from({ length: h1 - h0 - 1 }, (_, i) => `<span style="top:${(i + 1) * H}px">${h0 + i + 1}</span>`).join('')}</div>`, has = false;
   for (let i = 0; i < n; i++) {
     const d = a + i, ad = list.filter(x => x.all ? x.day === d : x.day < d && x.e - d * C.DAY <= 420 && x.e > d * C.DAY), hd = C.holiday(d); has ||= ad.length || hd;
@@ -160,13 +160,15 @@ function rWeek() {
     body += `<div class="dc ${d === t ? 'on' : ''} ${hd ? 'hol' : ''}" data-day="${d}">` + seg[i].map(({ x, s, e: e2, lane, of }) => {
       const hh = Math.max(20, y(e2) - y(s) - 2), o = d * C.DAY;
       return (x.tb && x.s - o === s ? `<i class="tr" style="top:${y(s - x.tb)}px;height:${y(s) - y(s - x.tb)}px" title="Weg"></i>` : '') + (x.ta && x.e - o === e2 ? `<i class="tr" style="top:${y(e2)}px;height:${y(e2 + x.ta) - y(e2)}px" title="Weg"></i>` : '')
-        + `<button class="ev ${ar(x.ev.area)} ${hh < 40 ? 'lo' : ''} ${x.ev.task ? 'blk' : ''} ${x.ev.done ? 'done' : ''} ${bad.has(x.id) ? 'bad' : ''}" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="${esc(x.id)}${x.day}" lang="de" style="top:${y(s) + 1}px;height:${hh}px;left:calc(${lane / of * 100}% + 2px);width:calc(${100 / of}% - 4px)"><b>${esc(x.ev.title)}</b><small>${range(x)}</small><i class="rs"></i></button>`;
+        + `<button class="ev ${ar(x.ev.area)} ${hh < 40 ? 'lo' : hh < 58 ? 'mid' : ''} ${x.ev.task ? 'blk' : ''} ${x.ev.done ? 'done' : ''} ${bad.has(x.id) ? 'bad' : ''}" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="${esc(x.id)}${x.day}" lang="de" style="top:${y(s) + 1}px;height:${hh}px;left:calc(${lane / of * 100}% + 2px);width:calc(${100 / of}% - 4px)"><b>${esc(x.ev.title)}</b><small>${range(x)}</small><i class="rs"></i></button>`;
     }).join('') + (d === t && now % 1440 >= h0 * 60 && now % 1440 < h1 * 60 ? `<i class="nl" style="top:${y(now % 1440)}px"></i>` : '') + '</div>';
   }
   html($('cal'), `<div class="ch ${has ? 'has' : ''}" style="--n:${n}">${head}</div><div class="cb" style="--n:${n};--r:${h1 - h0}">${body}</div>`);
   $('cal').style.setProperty('--h', H + 'px'); G = { h0, h1, k: H / 60 };
   const sum = f => wk.filter(x => !x.all && x.day >= m0 && x.day < m0 + 7 && f(x)).reduce((s, x) => s + x.e - x.s, 0), free = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + C.freeOn(C.expand(ev, m0 + i - 1, m0 + i + 1), m0 + i, S(), now).reduce((q, r) => q + r[1] - r[0], 0), 0), hh = v => (v / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 });
   html($('nums'), [['uni', 'Std Uni', sum(x => x.ev.area === 'uni' && !x.ev.task)], ['arbeit', 'Std Arbeit', sum(x => x.ev.area === 'arbeit' && !x.ev.task)], ['', 'Std für Aufgaben', sum(x => x.ev.task)], ['privat', 'Std Privat und Gym', sum(x => !x.ev.task && ['privat', 'gym'].includes(ar(x.ev.area)))], ['', 'Std noch frei für Slots', free]].map(([c, l, v]) => `<div class="${c}"><b>${hh(v)}</b>${l}</div>`).join(''));
+  // Alles samt Zahlen passt ins Fenster: einmal nachmessen und mit der echten Höhe neu zeichnen
+  const f = Math.ceil($('woche').getBoundingClientRect().bottom + scrollY - (h1 - h0) * H); if (!m && !again && f !== frame) { frame = f; rWeek(true); }
 }
 small.addEventListener('change', render);
 
