@@ -224,6 +224,12 @@ function study(id, name, min) {
   const k = 't_' + uid(), n = { t: 'task', title: title.slice(0, 160), area: 'uni', due: e.date, min: min || (kl ? 480 : 240), exam: id, from: startOf(e.date), at: Date.now() }, r = assign([{ id: k, t: n, need: n.min, phase: F.length ? (F.length % 3 + .5) / 3 : .5 }]);
   change([[k, n], ...r.list], r.lines.join('\n'), true); return true;
 }
+/* Alle offenen Lernblöcke neu verteilen, Erledigtes zählt mit */
+function relearn(s = S(), also = []) {
+  const P = tasks().filter(t => t.exam && !past(t.exam)).map(t => { const b = blocksOf(t.id), F = plans(t.exam); return { id: t.id, need: Math.max(0, t.min - b.filter(x => x.done).reduce((q, x) => q + len(x), 0)), drop: b.filter(x => !x.done).map(x => x.id), phase: (F.findIndex(f => f.id === t.id) + .5) / F.length }; }).filter(p => p.need);
+  if (!P.length) return also.length ? change(also, 'Gespeichert') : toast('Es ist noch kein Lernplan da.');
+  const r = assign(P, events(), '', s), n = r.list.filter(x => x[1]).length; change([...also, ...r.list], `Lernplan neu verteilt: ${n} ${n === 1 ? 'Block' : 'Blöcke'}${n ? `, los geht es ${r.first === today() ? 'heute' : 'am ' + short(r.first)}` : ''}${r.short ? '\nEin Teil passt vor den Klausuren nicht mehr rein' : ''}`, true);
+}
 /* Klausur verschoben oder gelöscht: Fächer und offene Lernblöcke ziehen mit */
 function follow(list) {
   const own = new Set(list.map(x => x[0])), out = [];
@@ -379,18 +385,21 @@ function settings() {
   const s = S(), hrs = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, a + i + ' Uhr']);
   open(`<h2>Regeln für Slots</h2><div class="two"><label>Frühestens<select id="f_a">${opt(hrs(5, 14), s.from)}</select></label><label>Spätestens<select id="f_b">${opt(hrs(15, 24), s.to)}</select></label>
 <label>Schlaf bleibt frei<select id="f_sl">${opt([6, 7, 8, 9, 10].map(n => [n, n + ' Stunden']), s.sleep)}</select></label><label>Abstand zu Terminen<select id="f_bu">${opt([0, 15, 30, 45].map(n => [n, n + ' Min']), s.buf)}</select></label>
-<label>Höchstens am Stück<select id="f_mx">${opt([60, 90, 120, 180].map(n => [n, dur(n)]), s.max)}</select></label><label>Gläser Wasser am Tag<select id="f_wa">${opt([4, 5, 6, 7, 8, 9, 10, 12].map(n => [n, n]), s.water)}</select></label></div>
+<label>Aufgaben am Stück<select id="f_mx">${opt([60, 90, 120, 180].map(n => [n, dur(n)]), s.max)}</select></label><label>Lernen am liebsten<select id="f_lz">${opt([['', 'egal wann'], ['vor', 'vormittags'], ['nach', 'nachmittags'], ['abend', 'abends']], s.lzeit)}</select></label><label>Lernen am Stück<select id="f_lm">${opt([60, 90, 120, 180, 240, 300].map(n => [n, 'bis ' + dur(n)]), s.lmax)}</select></label>
+<label>Gläser Wasser am Tag<select id="f_wa">${opt([4, 5, 6, 7, 8, 9, 10, 12].map(n => [n, n]), s.water)}</select></label></div>
 <label class="sw" style="margin-top:14px"><input type="checkbox" id="f_f" ${s.free ? 'checked' : ''}>Feiertage, Heiligabend und Silvester freihalten</label>
 <p class="up">Konto</p><p class="m">${esc(Store.state.mail)}</p>
-<div class="end"><button class="del l" value="out">Abmelden</button><button class="quiet" value="x">Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => { if (a === 'out') return Store.logout().then(ok => ok ? dlg.close() : say('Es ist noch nicht alles hochgeladen. Versuch es mit Netz noch mal.')); dlg.close(); if (a === 'ok') change([['settings', { t: 'settings', from: +v('f_a'), to: +v('f_b'), sleep: +v('f_sl'), buf: +v('f_bu'), max: +v('f_mx'), water: +v('f_wa'), free: on('f_f') }]], 'Gespeichert'); }); F.onchange = null;
+<div class="end"><button class="del l" value="out">Abmelden</button><button class="quiet" value="x">Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => { if (a === 'out') return Store.logout().then(ok => ok ? dlg.close() : say('Es ist noch nicht alles hochgeladen. Versuch es mit Netz noch mal.')); dlg.close(); if (a !== 'ok') return;
+    const n = { t: 'settings', from: +v('f_a'), to: +v('f_b'), sleep: +v('f_sl'), buf: +v('f_bu'), max: +v('f_mx'), lmax: +v('f_lm'), lzeit: v('f_lz'), water: +v('f_wa'), free: on('f_f') };
+    n.lmax !== s.lmax || n.lzeit !== s.lzeit ? relearn({ ...C.DEF, ...n }, [['settings', n]]) : change([['settings', n]], 'Gespeichert'); }); F.onchange = null;
 }
 
 /* ---------- Slots direkt setzen ---------- */
 /* list: [{id, t: Aufgabe, need: Minuten, drop: [alte Blöcke], reject: [{s,e}]}]. Gibt die Änderungen und je Aufgabe eine Zeile zurück. */
-function assign(list, evs = events(), word = '') {
+function assign(list, evs = events(), word = '', s = S()) {
   const gone = new Set(list.flatMap(p => p.drop || [])), ev = evs.filter(e => !gone.has(e.id)), out = [], lines = []; let miss = 0, first = Infinity;
   for (const p of [...list].sort((a, b) => ((a.t || D.get(a.id)).due || '9').localeCompare((b.t || D.get(b.id)).due || '9'))) {
-    const t = p.t || D.get(p.id), over = t.due && C.num(t.due) < today(), sib = t.exam ? plans(t.exam).map(x => x.id) : [], r = C.findSlots({ need: p.need, due: over ? '' : t.due, from: p.from || t.from, spread: t.exam ? p.phase ?? (Math.max(0, sib.indexOf(p.id)) + .5) / Math.max(1, sib.length) : null, avoid: t.exam ? evs.filter(e => e.id !== t.exam && kind(e)).flatMap(e => (kind(e) === 'kl' ? [0, 1, 2] : [0, 1]).map(i => C.num(e.date) - i)) : [], events: ev, S: S(), now: C.nowAbs(), reject: p.reject || [] });
+    const t = p.t || D.get(p.id), over = t.due && C.num(t.due) < today(), sib = t.exam ? plans(t.exam).map(x => x.id) : [], r = C.findSlots({ need: p.need, due: over ? '' : t.due, from: p.from || t.from, spread: t.exam ? p.phase ?? (Math.max(0, sib.indexOf(p.id)) + .5) / Math.max(1, sib.length) : null, avoid: t.exam ? evs.filter(e => e.id !== t.exam && kind(e)).flatMap(e => (kind(e) === 'kl' ? [0, 1, 2] : [0, 1]).map(i => C.num(e.date) - i)) : [], events: ev, S: s, now: C.nowAbs(), reject: p.reject || [] });
     for (const b of r.blocks) { const id = 'b_' + uid(), d = { t: 'event', task: p.id, title: t.title, area: ar(t.area), date: C.str(C.dayOf(b.s)), start: C.hm(b.s), end: C.hm(b.e), at: Date.now() }; if (p.no) d.no = p.no; out.push([id, d]); ev.push({ ...d, id }); first = Math.min(first, C.dayOf(b.s)); }
     if (r.blocks.length) for (const d of p.drop || []) out.push([d, null]);
     const n = r.blocks.length, at = r.blocks.slice(0, 3).map(b => `${C.dayOf(b.s) === today() ? 'heute' : short(C.dayOf(b.s))} ${h(b.s)}`);
@@ -522,7 +531,7 @@ const ACT = {
   ev: b => editEvent(b.dataset.id, +b.dataset.day), new: () => editEvent(null, 0, tab === 'heute' ? { date: C.str(today()) } : {}), newhabit: () => editHabit(), habit: b => editHabit(b.dataset.id), edit: b => editTask(b.dataset.id),
   resume: b => change([[b.dataset.id, { ...D.get(b.dataset.id), paused: false }]], 'Eingeschaltet'),
   blks: () => { const l = trouble().map(x => x.x.id), W = new Map(D), g = i => W.get(i), out = new Map(); for (const id of l) for (const [k, d] of tickBlock(id, true, [...W].filter(x => x[1].t === 'event').map(([i, d]) => ({ ...d, id: i })), g)) { W.set(k, d); out.set(k, d); } change([...out], `${l.length} Blöcke erledigt`, true); },
-  study: b => study(b.dataset.id), fold: b => { unfold.has(b.dataset.id) ? unfold.delete(b.dataset.id) : unfold.add(b.dataset.id); render(); },
+  relearn: () => relearn(), study: b => study(b.dataset.id), fold: b => { unfold.has(b.dataset.id) ? unfold.delete(b.dataset.id) : unfold.add(b.dataset.id); render(); },
   topic: b => { const t = D.get(b.dataset.id); change([[b.dataset.id, { ...t, topics: t.topics.map((x, i) => i === +b.dataset.n ? { ...x, done: !x.done } : x) }]], '', true); },
   blk: b => doneBlock(b.dataset.id), replan: () => replan(), slot: b => { const t = { ...D.get(b.dataset.id), id: b.dataset.id }; const r = assign([{ id: t.id, need: rest(t) }]); r.list.length ? change(r.list, r.lines[0], true) : toast(r.lines[0]); },
   task: b => { const done = !D.get(b.dataset.id).done, l = tickTask(b.dataset.id, done); change(l, done ? (l.some(x => !x[1]) ? 'Erledigt, offene Slots sind wieder frei' : 'Erledigt') : 'Wieder offen', true); },

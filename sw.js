@@ -1,5 +1,5 @@
 /* Offline-Start: Alle Dateien der App liegen auf dem Gerät. Die Version setzt ./version.sh vor jedem Hochladen. */
-const V = 'planer-f8b7e9599e';
+const V = 'planer-783ebf4689';
 const FILES = ['./', 'app.css', 'supabase.js', 'core.js', 'lesen.js', 'store.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'fonts/sofia-sans.woff2', 'fonts/sofia-sans-ext.woff2', 'fonts/sofia-sans-extra-condensed.woff2', 'fonts/sofia-sans-extra-condensed-ext.woff2'];
 const fill = () => caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))));
 

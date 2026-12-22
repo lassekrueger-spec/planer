@@ -13,7 +13,7 @@ const Core = (() => {
   const nowAbs = (d = new Date()) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5 * DAY + d.getHours() * 60 + d.getMinutes();
   const week = n => { const th = n - dow(n) + 3, y = new Date(th * 864e5).getUTCFullYear(); return 1 + Math.floor((th - Date.UTC(y, 0, 1) / 864e5) / 7); };
 
-  const DEF = { from: 9, to: 20, sleep: 8, buf: 15, max: 120, free: true, water: 8 };
+  const DEF = { from: 9, to: 20, sleep: 8, buf: 15, max: 120, lmax: 120, lzeit: '', free: true, water: 8 };
 
   /* Feiertage in NRW, dazu Heiligabend und Silvester */
   const hol = {};
@@ -85,23 +85,29 @@ const Core = (() => {
   }
 
   /* Slots für eine Aufgabe. need = Minuten, due = Frist (Tag), from = frühestens ab diesem Tag. Zuerst ein Block pro Tag, dann dichter, zuletzt der Fristtag. */
+  const ZEIT = { vor: [0, 14], nach: [12, 19], abend: [17, 24] };
   function findSlots({ need, due, from, events, S, now, taken = [], reject = [], spread = null, avoid = [] }) {
     const today = Math.max(dayOf(now), isD(from) ? num(from) : 0), dd = isD(due) ? num(due) : null, last = dd === null ? today + 21 : dd - 1;
     const list = expand(events, today - 1, Math.max(last, dd || 0, today) + 1), got = [];
     let left = Math.ceil(need / 15) * 15, late = false;
     const pad = x => [x.s - S.buf, x.e + S.buf];
     const free = d => freeOn(list, d, S, now, [...taken.map(pad), ...got.map(pad), ...reject.map(x => [x.s, x.e])]);
-    const size = () => Math.min(left, Math.ceil(left / Math.ceil(left / S.max) / 15) * 15);
-    const place = (d, len) => { const f = free(d).find(x => x[1] - x[0] >= len); if (!f) return false; got.push({ s: f[0], e: f[0] + len }); left -= len; return true; };
+    const learn = spread !== null && dd !== null, L = learn ? S.lmax : S.max, W = learn && ZEIT[S.lzeit];
+    const size = () => Math.min(left, Math.ceil(left / Math.ceil(left / L) / 15) * 15);
+    const inWin = d => W ? free(d).map(([a, b]) => [Math.max(a, d * DAY + W[0] * 60), Math.min(b, d * DAY + W[1] * 60)]) : free(d);
+    const place = (d, len, fr = free) => { const f = fr(d).find(x => x[1] - x[0] >= len); if (!f) return false; got.push({ s: f[0], e: f[0] + len }); left -= len; return true; };
     /* Lernen: gleichmäßig bis zur Klausur verteilt statt so früh wie möglich. spread = Versatz von 0 bis 1, damit sich mehrere Fächer abwechseln.
-       Gegen Ende wird es dichter. Volle Tage, Lerntage, Sonntage und die Tage kurz vor einer anderen Klausur oder Präsi (avoid) kommen später dran, höchstens 4 Stunden Lernen am Tag. */
-    if (spread !== null && dd !== null && last >= today) {
-      const n = Math.ceil(left / S.max), D = last - today + 1, sum = (d, f) => list.filter(x => x.day === d && !x.all && f(x)).reduce((q, x) => q + x.e - x.s, 0);
+       Gegen Ende wird es dichter. Volle Tage, Lerntage, Sonntage, ein vierter Lerntag in der Woche und die Tage kurz vor einer anderen Klausur oder Präsi (avoid) kommen später dran,
+       höchstens 4 Stunden Lernen am Tag. Mit Lieblingszeit (lzeit) nur in diesem Fenster, erst in voller Länge, dann kürzer. Was dann noch übrig ist, darf überall hin. */
+    if (learn && last >= today) {
+      const n = Math.ceil(left / L), cap = Math.max(240, L), wk = d => d - dow(d), D = last - today + 1, sum = (d, f) => list.filter(x => x.day === d && !x.all && f(x)).reduce((q, x) => q + x.e - x.s, 0);
       const days = Array.from({ length: D }, (_, i) => ({ d: today + i, learn: sum(today + i, x => x.ev.task), busy: sum(today + i, x => !x.ev.task) }));
+      const inWeek = x => new Set([...list.filter(y => !y.all && y.ev.task && wk(y.day) === wk(x.d)).map(y => y.day), ...days.filter(y => y.learn && wk(y.d) === wk(x.d)).map(y => y.d)]).size;
       for (let k = 0; k < n && left > 0; k++) {
-        const len = size(), want = today + Math.floor(((k + spread) / n) ** .75 * D), cost = x => Math.abs(x.d - want) + x.learn / 48 + x.busy / 240 + (dow(x.d) === 6 ? 1.5 : 0) + (avoid.includes(x.d) ? 9 : 0);
-        const hit = [...days].sort((x, y) => cost(x) - cost(y) || y.d - x.d).find(x => x.learn + len <= 240 && place(x.d, len)); if (hit) hit.learn += len;
+        const len = size(), want = today + Math.floor(((k + spread) / n) ** .75 * D), cost = x => Math.abs(x.d - want) + x.learn / 48 + x.busy / 240 + (dow(x.d) === 6 ? 1.5 : 0) + (!x.learn && inWeek(x) > 2 ? 4 : 0) + (avoid.includes(x.d) ? 9 : 0);
+        const hit = days.map(x => [cost(x), x]).sort((x, y) => x[0] - y[0] || y[1].d - x[1].d).map(x => x[1]).find(x => x.learn + len <= cap && place(x.d, len, inWin)); if (hit) hit.learn += len;
       }
+      if (W) for (const len of [180, 150, 120, 90]) for (const x of days) if (len < L && left >= len && x.learn + len <= cap && place(x.d, len, inWin)) x.learn += len;
     }
     for (let d = today; d <= last && left > 0; d++) place(d, size());
     for (let d = today; d <= last && left > 0; d++) while (left > 0 && place(d, size()));
