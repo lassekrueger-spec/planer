@@ -39,7 +39,7 @@ const trouble = () => C.trouble(events(), C.nowAbs()), clashes = () => new Set(t
 
 /* ---------- Ansicht ---------- */
 let tab = 'heute', sel = today(), seen = today();
-const small = matchMedia('(max-width:640px)'), mon = n => n - C.dow(n);
+const small = matchMedia('(max-width:640px)'), wide = matchMedia('(min-width:1400px)'), mon = n => n - C.dow(n);
 function html(el, s) { // schreibt nur bei Änderung und behält den Fokus
   if (el._s === s) return; el._s = s;
   const a = document.activeElement, k = el.contains(a) && a.dataset.k; el.innerHTML = s;
@@ -84,8 +84,9 @@ function rToday() {
   const row = x => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${cur === x ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? 'Ganztägig' : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? ', Aufgabe' : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
   let p = day.map(row).join('');
   if (!ready && !D.size) p = '<p class="m">Lädt …</p>';
-  else if (day.filter(x => x.all || x.e > now).length < 2) {
-    const up = list.filter(x => x.day > t).slice(0, day.length ? 3 : 5); let d = 0;
+  else {
+    const room = wide.matches ? Math.max(5, Math.floor((innerHeight - 400) / 85)) - day.length : day.filter(x => x.all || x.e > now).length > 1 ? 0 : day.length ? 3 : 5; // im großen Fenster so viele kommende Termine, wie hinpassen
+    const up = list.filter(x => x.day > t).slice(0, Math.max(0, room)); let d = 0;
     p = (p || '<p class="m">Heute steht nichts Festes an.</p>') + up.map(x => (x.day !== d ? `<p class="up">${(d = x.day) === t + 1 ? 'Morgen' : fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</p>` : '') + row(x)).join('');
   }
   html($('plan'), p);
@@ -135,7 +136,7 @@ function sky(day, now) {
   if (sun) { const [x, y] = at(sx, R); s += `<circle cx="${x}" cy="${y}" r="${W < 500 ? 60 : 90}" fill="url(#sun)" stroke="none"/>`; }
   html(el, s);
 }
-const ro = new ResizeObserver(() => skyArg && sky(...skyArg)); ro.observe($('sky'));
+const ro = new ResizeObserver(() => skyArg && sky(...skyArg)); ro.observe($('sky')); addEventListener('resize', () => { if (Store.state.in) render(); });
 
 /* ---------- Woche ---------- */
 let G = null; // sichtbares Raster: erste Minute, Pixel pro Minute, Tage
@@ -151,7 +152,7 @@ function rWeek() {
     for (const x of list) if (!x.all) { const s = Math.max(x.s - o, 0), e2 = Math.min(x.e - o, C.DAY); if (e2 > 0 && s < C.DAY && !(x.day < d && e2 <= 420)) { l.push({ x, s, e: e2 }); h0 = Math.min(h0, Math.floor(Math.max(0, s - x.tb) / 60)); h1 = Math.max(h1, Math.ceil(e2 / 60)); } }
     seg.push(C.lanes(l));
   }
-  const H = m ? 58 : 54, y = v => (v - h0 * 60) * H / 60;
+  const H = m ? 58 : Math.max(48, Math.min(84, Math.floor((innerHeight - 232) / (h1 - h0)))), y = v => (v - h0 * 60) * H / 60;
   let head = '<div></div>', body = `<div class="hrs">${Array.from({ length: h1 - h0 - 1 }, (_, i) => `<span style="top:${(i + 1) * H}px">${h0 + i + 1}</span>`).join('')}</div>`, has = false;
   for (let i = 0; i < n; i++) {
     const d = a + i, ad = list.filter(x => x.all ? x.day === d : x.day < d && x.e - d * C.DAY <= 420 && x.e > d * C.DAY), hd = C.holiday(d); has ||= ad.length || hd;
@@ -163,7 +164,7 @@ function rWeek() {
     }).join('') + (d === t && now % 1440 >= h0 * 60 && now % 1440 < h1 * 60 ? `<i class="nl" style="top:${y(now % 1440)}px"></i>` : '') + '</div>';
   }
   html($('cal'), `<div class="ch ${has ? 'has' : ''}" style="--n:${n}">${head}</div><div class="cb" style="--n:${n};--r:${h1 - h0}">${body}</div>`);
-  G = { h0, h1, k: H / 60 };
+  $('cal').style.setProperty('--h', H + 'px'); G = { h0, h1, k: H / 60 };
   const sum = f => wk.filter(x => !x.all && x.day >= m0 && x.day < m0 + 7 && f(x)).reduce((s, x) => s + x.e - x.s, 0), free = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + C.freeOn(C.expand(ev, m0 + i - 1, m0 + i + 1), m0 + i, S(), now).reduce((q, r) => q + r[1] - r[0], 0), 0), hh = v => (v / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 });
   html($('nums'), [['uni', 'Std Uni', sum(x => x.ev.area === 'uni' && !x.ev.task)], ['arbeit', 'Std Arbeit', sum(x => x.ev.area === 'arbeit' && !x.ev.task)], ['', 'Std für Aufgaben', sum(x => x.ev.task)], ['privat', 'Std Privat und Gym', sum(x => !x.ev.task && ['privat', 'gym'].includes(ar(x.ev.area)))], ['', 'Std noch frei für Slots', free]].map(([c, l, v]) => `<div class="${c}"><b>${hh(v)}</b>${l}</div>`).join(''));
 }
