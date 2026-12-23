@@ -26,7 +26,7 @@ const Ziele = (() => {
     const m = s.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(€|%|[a-zäöüß×]+)?/i); if (!m || /\b(?:unter|mit|in|schnitt|note)\s+\d/i.test(s)) return g;
     const v = zahl(m[1]), w = (m[2] || '').toLowerCase(); if (!(v > 0) || /^20\d\d$/.test(m[1]) || !m[2]) return g;
     g.to = v; g.by = 'num'; g.unit = /^(x|×|mal)$/.test(w) ? 'Mal' : /^euro$/.test(w) ? '€' : /^(h|std|stunden?)$/.test(w) ? 'Std' : /^(km|kilometer)$/.test(w) ? 'km' : m[2];
-    if (w === 'kg' && /wieg|gewicht|\bauf \d/.test(low)) { g.by = 'kg'; g.from = ctx.kg || null; }
+    if (w === 'kg' && (/wieg|gewicht|\bauf \d/.test(low) || v >= 40 && /^\d+(?:[.,]\d+)?\s*kg$/.test(low))) { g.by = 'kg'; g.from = ctx.kg || null; }
     else if (sport && /^(x|×|mal|trainings?|trainingstage|einheiten|workouts?|tage)$/.test(w)) { g.by = 'gym'; g.unit = 'Trainings'; }
     else if (/lern/.test(low) && g.unit === 'Std') g.by = 'lern';
     else if (hb && /^(x|×|mal|tage?)$/.test(w)) { g.by = 'habit'; g.habit = hb.id; g.unit = 'Tage'; }

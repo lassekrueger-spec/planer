@@ -186,22 +186,25 @@ function item(x, ev) {
   else if (!b.length && x.min) bits.push(dur(x.min));
   return `<div class="it ${x.done ? 'off' : ''}">${ck(x.done, 'task', x.id, x.title + ' erledigt')}<button class="t" data-a="edit" data-id="${esc(x.id)}" data-k="t${esc(x.id)}">${esc(x.title)}${bits.length ? `<small class="${bits[0] === 'überfällig' ? 'w' : ''}">${esc(bits.join(', '))}</small>` : ''}</button>${!x.done && r > 0 ? `<button class="chip" data-a="slot" data-id="${esc(x.id)}">Slot finden</button>` : ''}${x.done ? '' : `<button class="st" data-a="star" data-id="${esc(x.id)}" data-k="s${esc(x.id)}" aria-pressed="${x.top === C.str(t)}" aria-label="In Top 3">${STAR}</button>`}</div>`;
 }
+/* Horizont mit Atmosphäre und Sonne bei sx. th = Dicke der Atmosphäre im Verhältnis zum Radius, id hält die Verläufe mehrerer Bilder auseinander. */
+function horizon(W, H, sx, id, lift, r = W < 500 ? .95 : 1.05, th = .16) {
+  const R = W * r, cx = W / 2, cy = H * lift + R, f = Math.max(0, Math.min(1, sx / W)), o = 1 + th, k = 1 / o, q = th / .16, at = (x, r = R) => [x, cy - Math.sqrt(r * r - (x - cx) ** 2)], [gx, gy] = at(sx);
+  const base = `<defs><radialGradient id="${id}atm" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R * o}"><stop offset="${k}" stop-color="#8ea0ff" stop-opacity=".85"/><stop offset="${k + .025 * q}" stop-color="#6377f5" stop-opacity=".42"/><stop offset="${k + .07 * q}" stop-color="#4555d8" stop-opacity=".16"/><stop offset="1" stop-color="#3a48c8" stop-opacity="0"/></radialGradient>
+<radialGradient id="${id}pl" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R}"><stop offset="${1 - .28 * q}" stop-color="#05060d"/><stop offset="${1 - .07 * q}" stop-color="#0c0f2a"/><stop offset="1" stop-color="#2b3790"/></radialGradient>
+<linearGradient id="${id}rim"><stop offset="0" stop-color="#8c9cff" stop-opacity=".25"/><stop offset="${f}" stop-color="#fff"/><stop offset="1" stop-color="#8c9cff" stop-opacity=".25"/></linearGradient>
+<radialGradient id="${id}sun"><stop offset="0" stop-color="#fff"/><stop offset=".12" stop-color="#e4e8ff" stop-opacity=".95"/><stop offset=".35" stop-color="#93a3ff" stop-opacity=".4"/><stop offset="1" stop-color="#6b7dff" stop-opacity="0"/></radialGradient></defs>
+<circle cx="${cx}" cy="${cy}" r="${R * o}" fill="url(#${id}atm)" stroke="none"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#${id}pl)" stroke="url(#${id}rim)" stroke-width="2"/>`;
+  return { base, at, R, glow: `<circle cx="${gx}" cy="${gy}" r="${W < 500 ? 60 : 90}" fill="url(#${id}sun)" stroke="none"/>` };
+}
 /* Planetenhorizont: der Tag von 6 bis 24 Uhr als Bogen, Termine leuchten darauf */
 let skyArg = null;
 function sky(day, now) {
   skyArg = [day, now]; const el = $('sky'), W = el.clientWidth, H = el.clientHeight; if (!W) return;
-  const R = W * (W < 500 ? .95 : 1.05), cx = W / 2, top = H * (W < 500 ? .57 : .56), cy = top + R, pad = W * .05, t0 = today() * C.DAY;
-  const px = a => pad + (Math.min(1440, Math.max(360, a - t0)) - 360) / 1080 * (W - 2 * pad), at = (x, r) => [x, cy - Math.sqrt(r * r - (x - cx) ** 2)];
+  const t0 = today() * C.DAY, pad = W * .05, px = a => pad + (Math.min(1440, Math.max(360, a - t0)) - 360) / 1080 * (W - 2 * pad), { base, at, R, glow } = horizon(W, H, px(now), 's', W < 500 ? .57 : .56); let s = base;
   const arc = (a, b, r) => { const [x1, y1] = at(px(a), r), [x2, y2] = at(px(b), r); return `M${x1} ${y1}A${r} ${r} 0 0 1 ${x2} ${y2}`; };
-  const sx = px(now), sun = now - t0 >= 300, f = Math.max(0, Math.min(1, sx / W)), k = R / (R * 1.16);
-  let s = `<defs><radialGradient id="atm" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R * 1.16}"><stop offset="${k}" stop-color="#8ea0ff" stop-opacity=".85"/><stop offset="${k + .025}" stop-color="#6377f5" stop-opacity=".42"/><stop offset="${k + .07}" stop-color="#4555d8" stop-opacity=".16"/><stop offset="1" stop-color="#3a48c8" stop-opacity="0"/></radialGradient>
-<radialGradient id="pl" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${R}"><stop offset=".72" stop-color="#05060d"/><stop offset=".93" stop-color="#0c0f2a"/><stop offset="1" stop-color="#2b3790"/></radialGradient>
-<linearGradient id="rim"><stop offset="0" stop-color="#8c9cff" stop-opacity=".25"/><stop offset="${f}" stop-color="#fff"/><stop offset="1" stop-color="#8c9cff" stop-opacity=".25"/></linearGradient>
-<radialGradient id="sun"><stop offset="0" stop-color="#fff"/><stop offset=".12" stop-color="#e4e8ff" stop-opacity=".95"/><stop offset=".35" stop-color="#93a3ff" stop-opacity=".4"/><stop offset="1" stop-color="#6b7dff" stop-opacity="0"/></radialGradient></defs>
-<circle cx="${cx}" cy="${cy}" r="${R * 1.16}" fill="url(#atm)" stroke="none"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#pl)" stroke="url(#rim)" stroke-width="2"/>`;
   for (const h of [6, 9, 12, 15, 18, 21, 24]) { const [x, y] = at(px(t0 + h * 60), R); s += `<path d="M${x} ${y + 5}v6" stroke="#aab4f0" stroke-width="1.500"/><text x="${x}" y="${y + 27}">${h}</text>`; }
   for (const x of day) if (!x.all && x.e > t0 + 360) s += `<path d="${arc(Math.max(x.s, t0 + 360), Math.min(x.e, t0 + 1440) - 6, R)}" stroke="var(--${ar(x.ev.area)})" stroke-width="7" opacity="${x.e <= now ? .45 : 1}"/>`;
-  if (sun) { const [x, y] = at(sx, R); s += `<circle cx="${x}" cy="${y}" r="${W < 500 ? 60 : 90}" fill="url(#sun)" stroke="none"/>`; }
+  if (now - t0 >= 300) s += glow;
   html(el, s);
 }
 /* Großes Fenster: kommende Termine, die nicht mehr ganz in die Kachel passen, ausblenden. Heutige bleiben, notfalls scrollt nur die Liste. */
@@ -335,7 +338,7 @@ const abs = (d, t) => C.num(d) * C.DAY + C.min(t), endOf = b => abs(b.date, b.st
 function zctx() {
   const ev = events(), L = Gym.data?.list || [];
   return {
-    today: today(), kg: Gym.data?.kg || 0,
+    today: today(), kg: Gym.data?.kg || D.get('kcal')?.kg || 0, // sonst das Gewicht aus dem Kalorienrechner
     habit: (id, a, b) => { let n = 0; for (let d = a; d <= b; d++) if (D.get('d_' + C.str(d))?.done?.[id]) n++; return n; },
     gym: (a, b) => new Set(L.map(w => w.date).filter(d => C.num(d) >= a && C.num(d) <= b)).size,
     lern: (a, b) => ev.filter(e => e.task && e.done && ar(e.area) === 'uni' && C.num(e.date) >= a && C.num(e.date) <= b).reduce((q, e) => q + len(e), 0) / 60,
@@ -357,35 +360,83 @@ function pace(g, s) {
   return n < (fine ? .3 : 1) ? [`Im Plan, ${r}`] : s.off > 0 ? [`${ZN(n)}${U(n, g)} voraus, ${r}`] : [`${ZN(n)}${U(n, g)} hinter dem Plan, ab jetzt ${r}`, 1];
 }
 const zcount = (g, s) => ({ num: 0, habit: `zählt aus deinem Habit ${D.get(g.habit)?.name || '(gelöscht)'}`, gym: Gym.on ? 'zählt aus dem Gym-Tracker' : 'zählt, sobald der Gym-Tracker unter „Heute“ verbunden ist', lern: 'zählt aus erledigten Lernblöcken', kg: Gym.on ? 'Gewicht kommt aus dem Gym-Tracker' : 0 })[g.by] || '';
+/* Etappen mit Datum nach Datum, die anderen in der Reihenfolge des Eintragens danach. i = Platz in g.steps */
+const etappen = g => (g.steps || []).map((y, i) => ({ ...y, i })).sort((a, b) => (a.d || '9').localeCompare(b.d || '9') || a.i - b.i);
+/* Klausuren aus dem Uni-Tab, die bei einem Uni-Ziel noch nicht als Etappe drinstehen */
+const klausuren = g => ar(g.area) !== 'uni' || g.by !== 'schritt' || g.done || (g.steps || []).some(q => /klausuren/i.test(q.n)) ? [] : events().filter(e => kind(e) === 'kl' && C.num(e.date) >= today() && e.date.startsWith(g.year + '-')).sort((a, b) => a.date.localeCompare(b.date)).map(e => ({ n: `Klausur ${nice(e.title)}`.slice(0, 120), done: '', d: e.date })).filter(k => !(g.steps || []).some(q => q.n === k.n));
+const inn = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
 function zcard(g, x) {
-  const s = Ziele.state(g, x), [line, bad] = pace(g, s), hand = g.by === 'num' || g.by === 'kg', one = g.by === 'num' && s.to > s.from && s.to - s.from <= 400 && Number.isInteger(s.v ?? .5), S1 = g.steps || [], id = esc(g.id), z0 = zcount(g, s);
-  return `<section class="tile zi ${ar(g.area)} ${s.full ? 'full' : ''}"><div class="row"><button class="t" data-a="ziel" data-id="${id}" data-k="z${id}">${esc(g.title)}</button>${s.step ? ck(g.done, 'zdone', g.id, g.title + ' geschafft') : ''}</div>
-${s.step && !s.to ? '' : `<p class="big1"><b>${s.v == null ? '–' : ZN(Math.round(s.v * 100) / 100)}</b><span>/${ZN(s.to)} ${esc(s.step ? 'Schritte' : unit(g))}</span><em>${Math.floor(s.share * 100)}%</em></p>
-<div class="zm">${meter(Math.round(s.share * 100), 100, g.title)}${!s.step && !s.full && s.begun && s.left >= 0 && s.want < 1 ? `<u style="left:${s.want * 100}%" title="So weit wärst du heute bei gleichmäßigem Tempo"></u>` : ''}</div>`}
-<p class="m ${bad ? 'w' : ''}">${esc(line)}</p>${z0 ? `<p class="m">${esc(z0[0].toUpperCase() + z0.slice(1))}</p>` : ''}
-${s.step ? S1.map((y, i) => `<div class="it ${y.done ? 'off' : ''}">${ck(y.done, 'zstep', g.id, y.n).replace('data-k="', `data-n="${i}" data-k="${i}`)}<span class="t">${esc(y.n)}</span></div>`).join('') + (g.done ? '' : `<form class="addf" data-goal="${id}"><input maxlength="120" autocomplete="off" aria-label="Schritt für ${esc(g.title)}" placeholder="${S1.length ? 'Nächster Schritt' : 'Erster Schritt dahin'}" data-k="y${id}"></form>`) : ''}
-${hand && !g.done ? `<div class="row zb">${one ? `<button class="ico" data-a="zplus" data-id="${id}" data-n="-1" data-k="m${id}" aria-label="Eins weniger" ${(s.v ?? 0) <= s.from ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ico glow" data-a="zplus" data-id="${id}" data-n="1" data-k="p${id}" aria-label="Eins mehr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}<button data-a="zstand" data-id="${id}" data-k="e${id}">Stand eintragen</button></div>` : ''}</section>`;
+  const s = Ziele.state(g, x), id = esc(g.id), z0 = zcount(g, s), top = `<div class="row"><button class="t" data-a="ziel" data-id="${id}" data-k="z${id}">${esc(g.title)}</button>${s.step ? ck(g.done, 'zdone', g.id, g.title + ' geschafft') : ''}</div>`, cls = `tile zi ${ar(g.area)} ${s.full ? 'full' : ''}`;
+  if (s.step) {
+    const E = etappen(g), t = today(), nx = E.find(y => !y.done && y.d && C.num(y.d) >= t), K = klausuren(g), n = E.filter(y => y.done).length;
+    return `<section class="${cls} zs">${top}<div class="zn">${g.done ? `<p><b>Geschafft</b><span>am ${fmt(C.num(g.done), { day: 'numeric', month: 'long' })}</span></p>` : `<p><b class="${s.left < 0 && !g.wish ? 'w' : ''}">${Math.abs(s.left)}</b><span>${Math.abs(s.left) === 1 ? 'Tag' : 'Tage'} ${s.left < 0 ? g.wish ? 'nach dem Wunschtermin' : 'über der Frist' : g.due ? (g.wish ? 'bis zum Wunschtermin am ' : 'bis ') + fmt(s.end, { day: 'numeric', month: 'long' }) : 'bis Ende ' + g.year}</span></p>`}${E.length ? `<p class="r"><b>${n}<i>/${E.length}</i></b><span>Etappen</span></p>` : g.done ? '' : `<label class="r zdue">${g.due ? g.wish ? 'Wunschtermin' : 'Frist' : 'Weißt du schon, bis wann?'}<input type="date" data-due="${id}" min="${g.year}-01-01" value="${esc(g.due)}"></label>`}</div>
+<ol class="zp">${E.map((y, j) => `<li class="${y.done ? 'y' : y === nx || !nx && !y.done && E.findIndex(q => !q.done) === j ? 'nx' : ''}">${ck(y.done, 'zstep', g.id, y.n).replace('data-k="', `data-n="${y.i}" data-k="${y.i}`)}<span>${esc(y.n)}</span><button class="wd" data-a="zwann" data-id="${id}" data-n="${y.i}" data-k="w${y.i}${id}" aria-label="${esc(y.n)}: Datum ${y.d ? 'ändern' : 'festlegen'}">${y.d ? `${!y.done && C.num(y.d) >= t ? `<b>${inn(C.num(y.d) - t)}</b>` : ''}${short(C.num(y.d))}` : y.done ? '' : 'Datum?'}</button></li>`).join('')}${g.done ? '' : `<li class="add"><i></i><form class="addf" data-goal="${id}"><input maxlength="120" autocomplete="off" aria-label="Etappe für ${esc(g.title)}" placeholder="${E.length ? 'Nächste Etappe' : 'Erste Etappe dahin'}, gern mit Datum" data-k="y${id}"></form></li>`}<li class="goal ${g.done ? 'y' : ''}"><i><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-2.500 7 2 12 0v9c-5 2-8-2.500-12 0"/></svg></i><span>${esc(g.title)}${E.length && !g.done ? `<button class="due" data-a="ziel" data-id="${id}">${g.due ? `${g.wish ? 'Wunschtermin' : 'bis'} ${short(C.num(g.due))}, ändern` : 'Datum festlegen'}</button>` : ''}</span></li></ol>
+${K.length ? `<button class="chip zk" data-a="zklaus" data-id="${id}">${K.length === 1 ? 'Deine Klausur' : `Deine ${K.length} Klausuren`} als Etappen übernehmen</button>` : ''}</section>`;
+  }
+  const [line, late] = pace(g, s), bad = late && !g.wish, hand = g.by === 'num' || g.by === 'kg', one = g.by === 'num' && s.to > s.from && s.to - s.from <= 400 && Number.isInteger(s.v ?? .5), u = esc(unit(g)), mass = MASS.test(unit(g));
+  if (s.v == null) return `<section class="${cls}">${top}<div class="zn"><p><b>${ZN(s.to)}</b><span>${u} sind das Ziel</span></p></div><form class="zstart" data-start="${id}"><label>Wo stehst du gerade? In ${u || 'Zahlen'}<input type="number" inputmode="decimal" step="any" min="0" required data-k="q${id}"></label><button class="glow">Los</button></form></section>`;
+  const rest = Math.round(Math.abs(s.to - s.v) * 100) / 100, me = marke(g, s);
+  return `<section class="${cls}">${top}<div class="zn"><p><b>${ZN(Math.round(s.v * 100) / 100)}</b><span>${u ? u + ' ' : ''}${mass ? 'jetzt' : ''}</span></p><p class="r"><b>${ZN(s.to)}</b><span>${mass ? u + ' ' : ''}Ziel${s.full ? ', geschafft' : `, noch ${ZN(rest)}`}</span></p></div>
+<div class="zg" data-g="${id}" role="img" aria-label="${esc(`${g.title}: Stand ${ZN(s.v)}, Ziel ${ZN(s.to)} ${unit(g)} bis ${fmt(s.end, { day: 'numeric', month: 'long' })}. ${line}`)}"><svg></svg></div>
+<div class="zf"><p class="${bad ? 'w' : ''}">${esc(line)}${me ? `<small>${esc(me)}</small>` : ''}${z0 ? `<small>${esc(z0[0].toUpperCase() + z0.slice(1))}</small>` : ''}</p>${hand && !g.done ? `<div class="row">${one ? `<button class="ico" data-a="zplus" data-id="${id}" data-n="-1" data-k="m${id}" aria-label="Eins weniger" ${s.v <= s.from ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ico glow" data-a="zplus" data-id="${id}" data-n="1" data-k="p${id}" aria-label="Eins mehr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}<button data-a="zstand" data-id="${id}" data-k="e${id}">Stand eintragen</button></div>` : ''}</div></section>`;
+}
+/* Zwischenstand, der am nächsten Monatsende bei gleichmäßigem Tempo erreicht wäre */
+function marke(g, s) {
+  if (s.full || s.left < 20) return ''; const b = new Date(Math.max(today(), s.start) * 864e5), e = Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 1, 0) / 864e5; if (e >= s.end) return '';
+  const w = s.from + (s.to - s.from) * (e - s.start + 1) / (s.end - s.start + 1), n = g.by === 'kg' || Math.abs(s.to - s.from) < 10 ? Math.round(w * 10) / 10 : Math.round(w); return n === s.from ? '' : `Marke für Ende ${fmt(e, { month: 'long' })}: ${ZN(n)}${U(n, g)}`;
+}
+/* Verlauf: gestrichelt der gleichmäßige Weg vom Start zum Ziel, durchgezogen der echte Stand */
+function zgraph(box, x) {
+  const g = { ...D.get(box.dataset.g), id: box.dataset.g }, s = Ziele.state(g, x), W = box.clientWidth, H = box.clientHeight, el = box.firstElementChild, t = x.today; if (!W || s.v == null) return;
+  const x0 = Math.min(s.start, t), xe = s.end, P = []; let last = null;
+  if (g.by === 'kg' || g.by === 'num') { const m = new Map([[x0, s.from]]); for (const l of g.log || []) if (C.num(l.d) >= x0) m.set(C.num(l.d), l.v); if (g.by === 'kg') for (const w of Gym.data?.list || []) if (w.kg && C.num(w.date) >= x0) m.set(C.num(w.date), w.kg); P.push(...[...m].sort((a, b) => a[0] - b[0])); if (Math.min(t, xe) > P.at(-1)[0]) P.push([Math.min(t, xe), s.v]); }
+  else for (let d = s.start - 1, e = Math.min(t, xe); d <= e; d = d === e ? e + 1 : Math.min(e, d + 7)) P.push([d, Ziele.value(g, d, x) || 0]);
+  if (!P.length) P.push([x0, s.from]);
+  const vs = [s.from, s.to, ...P.map(q => q[1])], lo = Math.min(...vs), hi = Math.max(...vs), L = 14, R = 26, T = 26, B = 26, px = d => L + Math.max(0, d - x0) / Math.max(1, xe - x0) * (W - L - R), py = v => T + (hi - v) / Math.max(1e-9, hi - lo) * (H - T - B), pt = q => `${px(q[0]).toFixed(1)} ${py(q[1]).toFixed(1)}`, up = s.to >= s.from, id = 'zg' + g.id.replace(/\W/g, '');
+  let o = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".3"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient></defs>`;
+  const a = new Date(x0 * 864e5), step = W < 420 ? 3 : W < 620 ? 2 : 1; for (let m = 0; m < 14; m++) { const d = Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1 + m, 1) / 864e5; if (d > xe) break; const X = px(d); o += `<path d="M${X} ${T}V${H - B}" class="gr"/>`; if (new Date(d * 864e5).getUTCMonth() % step === 0 && X < W - 34) o += `<text x="${X + 5}" y="${H - 7}">${fmt(d, { month: 'short' }).replace('.', '').slice(0, 3)}</text>`; }
+  const i0 = [s.start - (s.start > x0 ? 0 : 0), s.from]; o += `<path d="M${pt(i0)}L${pt([xe, s.to])}V${H - B}H${px(i0[0])}Z" fill="url(#${id})" stroke="none"/><path d="M${pt([x0, s.from])}L${pt(i0)}L${pt([xe, s.to])}" class="id"/>`;
+  o += `<path d="M${P.map(pt).join('L')}" class="re"/>`; for (const q of P.slice(g.by === 'kg' || g.by === 'num' ? 0 : -1)) o += `<circle cx="${px(q[0])}" cy="${py(q[1])}" r="9" fill="transparent" stroke="none"><title>${short(q[0])}: ${ZN(Math.round(q[1] * 100) / 100)} ${esc(unit(g))}</title></circle>`;
+  last = P.at(-1); const gx = px(xe), gy = py(s.to), lx = px(last[0]), ly = py(last[1]);
+  o += `<circle cx="${gx}" cy="${gy}" r="15" class="ha"/><circle cx="${gx}" cy="${gy}" r="7" class="zi2"/><circle cx="${lx}" cy="${ly}" r="20" class="ha"/><circle cx="${lx}" cy="${ly}" r="6.500" class="no"/><text x="${gx - 22}" y="${gy + (up ? 5 : 5)}" class="b" text-anchor="end">${ZN(s.to)}${MASS.test(unit(g)) ? ' ' + esc(unit(g)) : ''}</text>`;
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`); html(el, o);
+}
+/* Das Jahr als Horizont: Sonne = heute, Punkte = Fristen und Etappen */
+function zyearSky(y, G0) {
+  const el = $('zsky'), W = el.clientWidth, H = el.clientHeight; if (!W) return; const a = Ziele.y0(y), n = Ziele.y1(y) - a + 1, t = today(), pad = W * .06, px = d => pad + Math.max(0, Math.min(n, d - a)) / n * (W - 2 * pad), sx = t < a ? pad * .4 : px(t), { base, at, R, glow } = horizon(W, H, sx, 'z', W < 700 ? .5 : .42, W < 700 ? .95 : 1.6, W < 700 ? .1 : .055); let s = base;
+  for (let m = 0; m < 12; m++) { const d = Date.UTC(y, m, 1) / 864e5, [X, Y] = at(px(d)), [mx, my] = at(px(d + 15)); s += `<path d="M${X} ${Y + 5}v6" stroke="#aab4f0" stroke-width="1.500"/>`; if (W >= 700 || m % 2 === 0) s += `<text x="${mx}" y="${my + 25}">${fmt(d, { month: 'short' }).replace('.', '').slice(0, 3)}</text>`; }
+  if (t <= Ziele.y1(y)) s += glow;
+  for (const g of G0) { const c = `var(--${ar(g.area)})`; for (const q of g.by === 'schritt' ? g.steps || [] : []) if (q.d) { const [X, Y] = at(px(C.num(q.d))); s += `<circle cx="${X}" cy="${Y}" r="5" fill="${q.done ? c : '#0c0f2a'}" stroke="${c}" stroke-width="2.500"/>`; } if (g.due && !g.done) { const [X, Y] = at(px(C.num(g.due))); s += `<path d="M${X} ${Y}v-26l14 5-14 5" fill="${c}" stroke="${c}" stroke-width="2"/>`; } }
+  html(el, s);
 }
 function rZiele() {
-  const y = zyear(), G0 = goals(y), x = zctx(), st = G0.map(g => { const s = Ziele.state(g, x); return { s, bad: pace(g, s)[1] }; }), full = st.filter(q => q.s.full).length, ok = st.filter(q => !q.s.full && !q.bad).length;
-  html($('zt'), `Ziele ${y}<small>${!G0.length ? '' : x.today < Ziele.y0(y) ? `${G0.length === 1 ? 'ein Ziel' : G0.length + ' Ziele'}, los geht es in ${Ziele.y0(y) - x.today === 1 ? 'einem Tag' : Ziele.y0(y) - x.today + ' Tagen'}` : [full && `${full} geschafft`, ok && `${ok} im Plan`, full + ok < G0.length && `${G0.length - full - ok} hinterher`].filter(Boolean).join(', ')}</small>`);
-  html($('goals'), G0.map(g => zcard(g, x)).join('') || (ready ? `<section class="tile zleer"><p class="zl">Was soll ${y} passieren?</p><p class="m">Schreib deine Ziele oben ins Feld, mehrere mit Komma getrennt. Der Planer erkennt, woran er den Fortschritt messen kann:</p><ul><li><b>12 Bücher lesen</b>Du tippst auf Plus, wenn eins fertig ist.</li><li><b>3x pro Woche Training</b>Zählt von allein aus dem Gym-Tracker, genauso Habits und Lernstunden.</li><li><b>Führerschein bis Juni</b>Bekommt Schritte zum Abhaken und eine Frist.</li></ul></section>` : ''));
+  const y = zyear(), G0 = goals(y), x = zctx(), t = x.today, st = G0.map(g => { const s = Ziele.state(g, x); return { s, bad: !g.wish && (s.step ? s.left < 0 && !s.full : pace(g, s)[1]) }; }), full = st.filter(q => q.s.full).length, late = st.filter(q => !q.s.full && q.bad).length, a = Ziele.y0(y), n = Ziele.y1(y) - a + 1, d = t - a + 1;
+  html($('zt'), `Ziele ${y}`); $('zhero').hidden = !G0.length; $('goals').className = G0.length && G0.length < 4 ? `few n${G0.length}` : '';
+  if (G0.length) {
+    html($('zday'), d < 1 ? `<b>${1 - d}</b><p><span>${d === 0 ? 'Tag' : 'Tage'}</span>bis ${y}</p>` : d > n ? `<b>${y}</b><p><span>vorbei</span>${full} von ${G0.length} geschafft</p>` : `<b>${d}</b><p><span>von ${n} Tagen</span>${Math.floor(d / n * 100)}% vom Jahr</p>`);
+    const nx = G0.flatMap(g => g.by === 'schritt' && !g.done ? [...(g.steps || []).filter(q => q.d && !q.done).map(q => [q.d, q.n]), ...(g.due ? [[g.due, g.title]] : [])] : g.due && !g.done ? [[g.due, g.title]] : []).filter(q => C.num(q[0]) >= t).sort((p, q) => p[0].localeCompare(q[0]))[0];
+    html($('znext'), nx ? `<b>${esc(nx[1])}</b>${inn(C.num(nx[0]) - t)}, ${short(C.num(nx[0]))}` : `<b>${G0.length === 1 ? 'Ein Ziel' : G0.length + ' Ziele'}</b>${[full && `${full} geschafft`, late && `${late} hinterher`].filter(Boolean).join(', ') || (d < 1 ? 'Am 1. Januar geht es los' : 'Alles im Plan')}`);
+  }
+  html($('goals'), G0.map(g => zcard(g, x)).join('') || (ready ? `<section class="tile zleer"><p class="zl">Was soll ${y} passieren?</p><p class="m">Schreib deine Ziele oben ins Feld, mehrere mit Komma getrennt. Der Planer erkennt, woran er den Fortschritt messen kann:</p><ul><li><b>12 Bücher lesen</b>Du tippst auf Plus, wenn eins fertig ist.</li><li><b>3x pro Woche Training</b>Zählt von allein aus dem Gym-Tracker, genauso Habits und Lernstunden.</li><li><b>Führerschein bis Juni</b>Bekommt Etappen zum Abhaken und eine Frist.</li></ul></section>` : ''));
+  if (G0.length) { zyearSky(y, G0); for (const b of $('goals').querySelectorAll('.zg')) zgraph(b, x); }
 }
+/* „Bachelorarbeit anmelden 1.3.“: Datum am Ende gehört zur Etappe */
+function zetappe(s, y) { const m = s.match(/^(.+?)\s+(?:bis\s+|am\s+)?(?:zum\s+)?(\d{1,2})\.\s?(\d{1,2})\.?(?:20\d\d)?$/i), d = m && `${y}-${m[3].padStart(2, '0')}-${m[2].padStart(2, '0')}`; return d && C.isD(d) && C.str(C.num(d)) === d ? { n: m[1], done: '', d } : { n: s, done: '' }; }
 const zlog = (g, val) => { const d = C.str(today()); return { ...g, from: g.from ?? val, log: [...(g.log || []).filter(l => l.d !== d), { d, v: val }] }; };
 function addGoals(text) {
   const y = zyear(), L = Ziele.read(text, all('habit'), y, zctx()); if (!L.length) { toast('Darin habe ich kein Ziel gefunden.'); return false; }
-  const how = g => g.by === 'schritt' ? 'mit Schritten zum Abhaken' : g.by === 'kg' ? `Ziel ${ZN(g.to)} kg` : `0 von ${ZN(g.to)} ${unit(g)}`;
+  const how = g => g.by === 'schritt' ? 'mit Etappen zum Abhaken' : g.by === 'kg' ? `Ziel ${ZN(g.to)} kg` : `0 von ${ZN(g.to)} ${unit(g)}`;
   return change(L.map((g, i) => ['z_' + uid() + i, { ...g, at: Date.now() + i }]), L.slice(0, 4).map(g => `${g.title}: ${how(g)}${g.due ? ', bis ' + fmt(C.num(g.due), { day: 'numeric', month: 'long' }) : ''}`).join('\n') + (L.length > 4 ? `\nund ${L.length - 4} weitere` : ''), true);
 }
 function editZiel(id) {
   const o = D.get(id); if (!o) return; const H = all('habit'), by = o.by === 'habit' ? 'h:' + o.habit : o.by;
   open(`<h2>Ziel ${o.year}</h2><label>Ziel<input id="f_t" required maxlength="120" autocomplete="off" value="${esc(o.title)}"></label>${areaSeg(o.area)}
-<label>Gemessen an<select id="f_by">${opt([['schritt', 'Schritten zum Abhaken'], ['num', 'einer Zahl, die ich selbst zähle'], ['gym', 'Trainings aus dem Gym-Tracker'], ['lern', 'gelernten Stunden'], ['kg', 'meinem Körpergewicht'], ...H.map(h => ['h:' + esc(h.id), 'Habit ' + esc(h.name)])], by)}</select></label>
+<label>Gemessen an<select id="f_by">${opt([['schritt', 'Etappen zum Abhaken'], ['num', 'einer Zahl, die ich selbst zähle'], ['gym', 'Trainings aus dem Gym-Tracker'], ['lern', 'gelernten Stunden'], ['kg', 'meinem Körpergewicht'], ...H.map(h => ['h:' + esc(h.id), 'Habit ' + esc(h.name)])], by)}</select></label>
 <div class="two" id="f_z"><label>Zielwert<input id="f_to" type="number" inputmode="decimal" step="any" min="0" value="${o.to || ''}"></label><label id="f_ul">Einheit<input id="f_u" maxlength="20" autocomplete="off" value="${esc(o.unit)}"></label><label id="f_fl">Startwert<input id="f_fr" type="number" inputmode="decimal" step="any" min="0" value="${o.from ?? ''}"></label></div>
-<label>Bis (leer heißt Jahresende)<input type="date" id="f_d" min="${o.year}-01-01" value="${esc(o.due)}"></label>${(o.steps || []).length ? `<label id="f_sl">Schritte, einer pro Zeile<textarea id="f_b" class="big">${esc(o.steps.map(s => s.n).join('\n'))}</textarea></label>` : ''}
+<label>Bis (leer heißt Jahresende)<input type="date" id="f_d" min="${o.year}-01-01" value="${esc(o.due)}"></label><label class="sw"><input type="checkbox" id="f_w" ${o.wish ? 'checked' : ''}>Nur ein Wunschtermin, ohne Warnung</label>${(o.steps || []).length ? `<label id="f_sl">Etappen, eine pro Zeile<textarea id="f_b" class="big">${esc(o.steps.map(s => s.n).join('\n'))}</textarea></label>` : ''}
 <div class="end"><button class="del l" value="del" formnovalidate>Löschen</button>${o.by === 'schritt' ? '' : `<button value="done" formnovalidate>${o.done ? 'Wieder offen' : 'Geschafft'}</button>`}<button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
     if (a === 'x') return dlg.close(); if (a === 'del') { dlg.close(); return change([[id, null]], 'Ziel gelöscht', true); } if (a === 'done') { dlg.close(); return ACT.zdone({ dataset: { id } }); }
-    const b = v('f_by'), k = b.startsWith('h:') ? 'habit' : b, to = +v('f_to'), n = { ...o, title: v('f_t'), area: pick('area'), by: k, habit: k === 'habit' ? b.slice(2) : '', due: v('f_d') };
+    const b = v('f_by'), k = b.startsWith('h:') ? 'habit' : b, to = +v('f_to'), n = { ...o, title: v('f_t'), area: pick('area'), by: k, habit: k === 'habit' ? b.slice(2) : '', due: v('f_d'), wish: $('f_w').checked && !!v('f_d') };
     if (!n.title) return say('Das Ziel braucht einen Namen.'); if (k !== 'schritt' && !(to > 0)) return say('Bitte einen Zielwert größer als 0 eintragen.');
     if (n.due && C.num(n.due) < Ziele.y0(o.year)) return say(`Die Frist liegt vor ${o.year}.`);
     n.to = k === 'schritt' ? 0 : to; n.from = k === 'num' ? +v('f_fr') || 0 : k === 'kg' ? +v('f_fr') || null : 0; n.unit = k === 'num' ? v('f_u') : k === 'gym' ? 'Trainings' : k === 'habit' ? 'Tage' : ''; if (k !== 'schritt' && n.from === n.to) return say('Start und Ziel sind gleich.');
@@ -393,6 +444,14 @@ function editZiel(id) {
     dlg.close(); change([[id, n]], 'Gespeichert', true);
   });
   const sync = () => { const b = v('f_by'); $('f_z').hidden = b === 'schritt'; $('f_ul').hidden = b !== 'num'; $('f_fl').hidden = b !== 'num' && b !== 'kg'; if ($('f_sl')) $('f_sl').hidden = b !== 'schritt'; }; F.onchange = sync; sync();
+}
+function editEtappe(id, i) {
+  const o = D.get(id), s = o?.steps?.[i]; if (!s) return;
+  open(`<h2>Etappe</h2><label>Etappe<input id="f_t" required maxlength="120" autocomplete="off" value="${esc(s.n)}"></label><label>Bis wann? Darf leer bleiben<input type="date" id="f_d" value="${esc(s.d || '')}"></label><div class="end"><button class="del l" value="del" formnovalidate>Löschen</button><button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
+    if (a === 'x') return dlg.close(); const steps = [...o.steps]; if (a === 'del') steps.splice(i, 1);
+    else { const n = v('f_t').trim(); if (!n) return say('Die Etappe braucht einen Namen.'); if (steps.some((q, j) => j !== i && q.n === n)) return say('Diese Etappe gibt es schon.'); const { d, ...r } = s; steps[i] = { ...r, n, ...(v('f_d') ? { d: v('f_d') } : {}) }; }
+    dlg.close(); change([[id, { ...o, steps }]], a === 'del' ? 'Etappe gelöscht' : 'Gespeichert', true);
+  }); F.onchange = null;
 }
 function editStand(id) {
   const o = D.get(id), s = Ziele.state(o, zctx()), u = unit(o);
@@ -511,7 +570,7 @@ function rRueck() {
   html($('rgym'), !Gym.on ? '<p class="m">Verbinde den Gym-Tracker unter „Heute“, dann stehen deine Trainings hier.</p>' : w.G.slice().reverse().map(gymRow).join('') || `<p class="m">${w.pause ? 'Training ist gerade pausiert.' : 'Kein Training in dieser Woche.'}</p>`);
   html($('rtodo'), w.T.map(q => `<div class="it gd"><button class="t" data-a="edit" data-id="${esc(q.id)}">${esc(q.title)}<small>${short(C.num(q.done))}</small></button></div>`).join('') || '<p class="m">Hier landet, was du in dieser Woche abhakst.</p>');
   const gy = new Date(Math.min(e, t) * 864e5).getUTCFullYear(), last = Math.min(e, t);
-  html($('rziel'), goals(gy).map(g => { const a = Ziele.value(g, m0 - 1, x), b = Ziele.value(g, last, x), s = Ziele.state(g, { ...x, today: last }), d = a == null || b == null ? 0 : b - a, n = Math.abs(Math.round(d * 100) / 100), u = g.by === 'schritt' ? n === 1 ? ' Schritt' : ' Schritte' : U(n, g); return `<div class="it"><button class="t" data-a="go2" data-to="ziele">${esc(g.title)}<small>${g.done && C.num(g.done) >= m0 && C.num(g.done) <= e ? 'In dieser Woche geschafft' : d ? `${d > 0 ? '+' : '−'}${ZN(n)}${esc(u)}` : 'Keine Bewegung'}</small></button><b>${Math.floor(s.share * 100)}%</b></div>`; }).join('')
+  html($('rziel'), goals(gy).map(g => { const a = Ziele.value(g, m0 - 1, x), b = Ziele.value(g, last, x), s = Ziele.state(g, { ...x, today: last }), d = a == null || b == null ? 0 : b - a, n = Math.abs(Math.round(d * 100) / 100), u = g.by === 'schritt' ? n === 1 ? ' Etappe' : ' Etappen' : U(n, g); return `<div class="it"><button class="t" data-a="go2" data-to="ziele">${esc(g.title)}<small>${g.done && C.num(g.done) >= m0 && C.num(g.done) <= e ? 'In dieser Woche geschafft' : d ? `${d > 0 ? '+' : '−'}${ZN(n)}${esc(u)}` : 'Keine Bewegung'}</small></button><b>${Math.floor(s.share * 100)}%</b></div>`; }).join('')
     || `<p class="m">${goals(zyear()).length ? `Deine Ziele laufen ab ${zyear()}. Dann steht hier, was sich pro Woche bewegt hat.` : 'Noch keine Ziele. Du legst sie im Tab „Ziele“ an.'}</p>`);
   $('rnw').hidden = m0 + 14 <= t; const a = m0 + 7, N = C.expand(events(), a, a + 6).filter(q => q.day >= a && q.day < a + 7), LB = N.filter(q => q.ev.task && !q.ev.done && !q.all), X = N.filter(q => kind(q.ev)), due = tasks().filter(q => !q.exam && !q.done && q.due && C.num(q.due) >= a && C.num(q.due) < a + 7), hrs = f => N.filter(q => !q.all && f(q)).reduce((s, q) => s + q.e - q.s, 0);
   const line = (l, s, d) => `<div class="it"><button class="t" data-a="go" data-day="${d ?? a}">${l}<small>${s}</small></button></div>`;
@@ -808,12 +867,14 @@ const ACT = {
   topic: b => { const t = D.get(b.dataset.id); change([[b.dataset.id, { ...t, topics: t.topics.map((x, i) => i === +b.dataset.n ? { ...x, done: !x.done } : x) }]], '', true); },
   blk: b => doneBlock(b.dataset.id), replan: () => replan(), slot: b => { const t = { ...D.get(b.dataset.id), id: b.dataset.id }; const r = assign([{ id: t.id, need: rest(t) }]); r.list.length ? change(r.list, r.lines[0], true) : toast(r.lines[0]); },
   task: b => { const done = !D.get(b.dataset.id).done, l = tickTask(b.dataset.id, done); change(l, done ? (l.some(x => !x[1]) ? 'Erledigt, offene Slots sind wieder frei' : 'Erledigt') : 'Wieder offen', true); },
+  zwann: b => editEtappe(b.dataset.id, +b.dataset.n),
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
   dot: b => { const d = C.str(+b.dataset.day), o = dayDoc(d), done = { ...o.done }; done[b.dataset.id] ? delete done[b.dataset.id] : done[b.dataset.id] = true; change([['d_' + d, { ...o, done }]], '', true); },
   iview: b => { LS(IVIEW, b.dataset.v); render(); }, isel: b => { isel = isel === b.dataset.id ? '' : b.dataset.id; render(); }, ishut: b => { const i = b.dataset.id; shut.has(i) ? shut.delete(i) : shut.add(i); saveShut(); render(); }, iedit: b => editIdee(b.dataset.id), itodo: b => ideaTo(b.dataset.id), iziel: b => ideaTo(b.dataset.id, true),
   iopen: b => { const m = made(D.get(b.dataset.id)); if (m) D.get(m[1]).t === 'goal' ? editZiel(m[1]) : editTask(m[1]); },
   ziel: b => editZiel(b.dataset.id), zstand: b => editStand(b.dataset.id), zy: b => { zy = zyear() + +b.dataset.n; render(); }, rw: b => { rw = Math.min(mon(today()), rmon() + 7 * +b.dataset.n); render(); }, go2: b => go(b.dataset.to), review: () => { const m = mon(sel) < mon(today()) ? mon(sel) : null; go('rueck'); if (m) { rw = m; render(); } }, rcal: () => go('woche', rmon() === mon(today()) ? today() : rmon()), catch: () => replan(missed()), reclash: () => replan(trouble().filter(x => x.why === 'clash')),
   zplus: b => { const g = D.get(b.dataset.id), s = Ziele.state(g, zctx()), n = Math.max(s.from ?? 0, (s.v ?? 0) + +b.dataset.n); change([[b.dataset.id, zlog(g, n)]], n >= g.to && s.v < g.to ? `Ziel geschafft: ${g.title}` : '', true); },
+  zklaus: b => { const g = D.get(b.dataset.id), K = klausuren(g); change([[b.dataset.id, { ...g, steps: [...(g.steps || []), ...K] }]], K.length === 1 ? 'Klausur ist jetzt eine Etappe' : `${K.length} Klausuren sind jetzt Etappen`, true); },
   zdone: b => { const g = D.get(b.dataset.id); change([[b.dataset.id, { ...g, done: g.done ? '' : C.str(today()) }]], g.done ? 'Wieder offen' : `Ziel geschafft: ${g.title}`, true); },
   zstep: b => { const g = D.get(b.dataset.id); change([[b.dataset.id, { ...g, steps: g.steps.map((x, i) => i === +b.dataset.n ? { ...x, done: x.done ? '' : C.str(today()) } : x) }]], '', true); },
   food: b => editFood(b.dataset.id), nofood: b => change([[b.dataset.id, null]], 'Gelöscht', true), kall: () => { kAll = !kAll; render(); }, kgoal: () => editGoal(), gymw: b => showGym(b.dataset.id), gyms: () => showGym(),
@@ -834,7 +895,9 @@ const field = (f, i, src, go) => { f.onsubmit = e => { e.preventDefault(); if (!
 field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo'); field($('usay'), $('usayi'), 'uni'); field($('zsay'), $('zsayi'), '', addGoals); field($('isay'), $('isayi'), '', s => { const p = Ideen.pick(s, topics()); return addIdeas(p.got.length && !p.rest ? p.got : Ideen.lines(s, topics())); });
 $('ideen').addEventListener('submit', e => { if (e.target.id === 'isay') return; e.preventDefault(); const i = e.target.querySelector('input'), s = i.value.trim(); if (!s) return; i.value = ''; if (!(e.target.id === 'itopic' ? addIdeas([{ topic: s, title: '' }]) : addIdeas([{ topic: '', title: s[0].toUpperCase() + s.slice(1) }], e.target.dataset.idea))) i.value = s; });
 $('ideen').addEventListener('change', e => { const id = e.target.dataset?.move; if (id && e.target.value !== '-') imove(id, e.target.value); }); phone.addEventListener('change', () => render());
-$('goals').addEventListener('submit', e => { e.preventDefault(); const i = e.target.querySelector('input'), n = i.value.trim(), id = e.target.dataset.goal, g = D.get(id); if (!n || !g) return; i.value = ''; change([[id, { ...g, steps: [...(g.steps || []), { n, done: '' }] }]], '', true); });
+$('goals').addEventListener('submit', e => { e.preventDefault(); const i = e.target.querySelector('input'), n = i.value.trim(), id = e.target.dataset.goal, g = id && D.get(id); if (!n || !g) return; i.value = ''; change([[id, { ...g, steps: [...(g.steps || []), zetappe(n, g.year)] }]], '', true); });
+$('goals').addEventListener('submit', e => { const id = e.target.dataset.start, n = +e.target.querySelector('input')?.value; if (id && n >= 0) change([[id, zlog(D.get(id), n)]], 'Start gespeichert', true); });
+$('goals').addEventListener('change', e => { const id = e.target.dataset.due, d = e.target.value; if (id && (!d || C.isD(d) && C.num(d) >= Ziele.y0(D.get(id).year))) change([[id, { ...D.get(id), due: d }]], d ? `Frist: ${short(C.num(d))}` : 'Ohne Frist', true); });
 $('keat').onsubmit = e => { e.preventDefault(); const i = $('keati'); if (!i.value.trim()) return; const left = eat(i.value); if (left !== false) i.value = left; i.focus(); };
 $('glog').onsubmit = async e => { e.preventDefault(); const b = $('glog').querySelector('button'); if (b.disabled) return; b.disabled = true; $('gl_e').textContent = ''; const err = await Gym.login(v('gl_m'), $('gl_p').value); b.disabled = false; $('gl_e').textContent = err; if (!err) $('gl_p').value = ''; };
 $('exams').addEventListener('submit', e => { e.preventDefault(); const f = e.target, i = f.querySelector('input'), s = i.value.trim(), m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:h|std\.?|stunden?)(?=\s|$)/i), name = s.replace(m?.[0] ?? '', ' ').replace(/\s+lernen\s*$/i, '').replace(/\s+/g, ' ').trim(); if (!name) return; i.value = ''; if (!study(f.dataset.exam, name, m ? Math.min(6000, Math.round(parseFloat(m[1].replace(',', '.')) * 4) * 15) : 0)) i.value = s; });
