@@ -40,7 +40,7 @@ const trouble = () => C.trouble(events(), C.nowAbs()).filter(x => !past(D.get(x.
 
 /* ---------- Ansicht ---------- */
 let tab = 'heute', sel = today(), seen = today();
-const small = matchMedia('(max-width:640px)'), wide = matchMedia('(min-width:1400px)'), mon = n => n - C.dow(n);
+const small = matchMedia('(max-width:640px)'), wide = matchMedia('(min-width:1400px)'), low = matchMedia('(min-width:1400px) and (max-height:1180px)'), mon = n => n - C.dow(n);
 function html(el, s) { // schreibt nur bei Änderung und behält den Fokus
   if (el._s === s) return; el._s = s;
   const a = document.activeElement, k = el.contains(a) && a.dataset.k, val = k && a.tagName === 'INPUT' ? a.value : ''; el.innerHTML = s;
@@ -77,9 +77,9 @@ const planRow = (x, now, is) => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e
 const foods = () => all('food').sort((a, b) => (a.at || 0) - (b.at || 0)), N0 = n => Math.round(n).toLocaleString('de-DE'); let kAll = false;
 function rFood() {
   const t = C.str(today()), L = foods().filter(x => x.date === t).reverse(), sum = L.reduce((q, x) => q + x.kcal, 0), goal = D.get('kcal')?.goal || 0, left = goal - sum;
-  html($('ksum'), `<p class="big1"><b>${N0(sum)}</b><span>${goal ? `/${N0(goal)} kcal` : 'kcal heute'}</span>${goal ? `<em>${left > 0 ? `noch ${N0(left)} kcal` : left ? `${N0(-left)} kcal über dem Ziel` : 'genau am Ziel'}</em>` : ''}</p>${goal ? meter(sum, goal, 'Kalorien heute') : ''}`);
+  html($('ksum'), `<p class="big1"><b>${N0(sum)}</b><span>${goal ? `/${N0(goal)} kcal` : 'kcal heute'}</span>${goal ? `<em>${left > 0 ? `noch ${N0(left)} kcal` : left ? `${N0(-left)} kcal drüber` : 'genau am Ziel'}</em>` : ''}</p>${goal ? meter(sum, goal, 'Kalorien heute') : ''}`);
   $('kgoal').textContent = goal ? 'Ziel' : 'Ziel ausrechnen';
-  html($('klist'), (kAll || L.length <= 3 ? L : L.slice(0, wide.matches ? 2 : 3)).map(x => `<div class="it"><button class="t" data-a="food" data-id="${esc(x.id)}" data-k="k${esc(x.id)}">${esc(Essen.label(x))}</button><b>${N0(x.kcal)}</b><button class="ico quiet" data-a="nofood" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">${X}</button></div>`).join('') + (L.length > 3 ? `<button class="fold" data-a="kall" data-k="kall" aria-expanded="${kAll}">${kAll ? 'Weniger zeigen' : `Alle ${L.length} zeigen`}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : ''));
+  html($('klist'), (kAll || L.length <= (low.matches ? 2 : 3) ? L : L.slice(0, low.matches ? 1 : wide.matches ? 2 : 3)).map(x => `<div class="it"><button class="t" data-a="food" data-id="${esc(x.id)}" data-k="k${esc(x.id)}">${esc(Essen.label(x))}</button><b>${N0(x.kcal)}</b><button class="ico quiet" data-a="nofood" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">${X}</button></div>`).join('') + (L.length > (low.matches ? 2 : 3) ? `<button class="fold" data-a="kall" data-k="kall" aria-expanded="${kAll}">${kAll ? 'Weniger zeigen' : `Alle ${L.length} zeigen`}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : ''));
 }
 /* Gibt zurück, was noch Kalorien braucht: Das bleibt im Feld stehen, dahinter nur noch die Zahl tippen */
 function eat(text) {
@@ -122,8 +122,8 @@ function rGym() {
   $('gbw').textContent = g.kg ? kgs(g.kg) + ' kg' + (g.to ? `, Ziel ${kgs(g.to)}` : '') : '';
   const ago = d => d === t ? 'heute' : d === t - 1 ? 'gestern' : `vor ${t - d} Tagen`;
   html($('gbody'), `<div id="gtop"><p class="big1"><b>${n}</b><span>/${goal} diese Woche</span></p><div id="gw" role="img" aria-label="Trainingstage der letzten acht Wochen: ${[7, 6, 5, 4, 3, 2, 1, 0].map(i => per(m0 - 7 * i)).join(', ')}">${[7, 6, 5, 4, 3, 2, 1, 0].map(i => { const k = per(m0 - 7 * i); return `<span title="Woche ab ${short(m0 - 7 * i)}: ${k} von ${goal}">${Array.from({ length: Math.max(goal, k) }, (_, j) => `<i class="${j < k ? 'y' : ''}"></i>`).join('')}</span>`; }).join('')}</div></div>`
-    + (L.slice(0, 2).map(w => `<div class="it"><button class="t" data-a="gymw" data-id="${esc(w.id)}" data-k="g${esc(w.id)}">${esc(w.name)}<small>${ago(C.num(w.date))}${facts(w) ? ', ' + facts(w) : ''}</small></button></div>`).join('') || '<p class="m">Noch kein Training im Gym-Tracker.</p>')
-    + (L.length > 2 ? `<button class="fold" data-a="gyms" data-k="gyms">Alle Trainings<svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>` : ''));
+    + (L.slice(0, low.matches ? 1 : 2).map(w => `<div class="it"><button class="t" data-a="gymw" data-id="${esc(w.id)}" data-k="g${esc(w.id)}">${esc(w.name)}<small>${ago(C.num(w.date))}${facts(w) ? ', ' + facts(w) : ''}</small></button></div>`).join('') || '<p class="m">Noch kein Training im Gym-Tracker.</p>')
+    + (L.length > (low.matches ? 1 : 2) ? `<button class="fold" data-a="gyms" data-k="gyms">Alle Trainings<svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>` : ''));
 }
 const gymRow = w => `<div class="it"><button type="button" class="t" data-a="gymw" data-id="${esc(w.id)}">${esc(w.name)}<small>${short(C.num(w.date))}${facts(w) ? ', ' + facts(w) : ''}</small></button></div>`;
 function showGym(id) {
@@ -172,6 +172,7 @@ function rToday() {
 
   const g = D.get('d_' + ts)?.water || 0, goal = S().water;
   html($('wn'), `${g}<span>/${goal}</span>`); $('wl').textContent = `${(g * .25).toLocaleString('de-DE')} Liter${g >= goal ? ', Ziel erreicht' : ''}`; $('wf').style.transform = `translateY(${98 - Math.min(1, g / goal) * 84}px)`;
+  fitPlan();
 }
 function item(x, ev) {
   const b = blocksOf(x.id, ev), nb = b.find(e => !e.done && C.num(e.date) * C.DAY + C.min(e.start) + len(e) > C.nowAbs()), t = today(), r = rest(x, ev), bits = [];
@@ -197,6 +198,13 @@ function sky(day, now) {
   for (const x of day) if (!x.all && x.e > t0 + 360) s += `<path d="${arc(Math.max(x.s, t0 + 360), Math.min(x.e, t0 + 1440) - 6, R)}" stroke="var(--${ar(x.ev.area)})" stroke-width="7" opacity="${x.e <= now ? .45 : 1}"/>`;
   if (sun) { const [x, y] = at(sx, R); s += `<circle cx="${x}" cy="${y}" r="${W < 500 ? 60 : 90}" fill="url(#sun)" stroke="none"/>`; }
   html(el, s);
+}
+/* Großes Fenster: kommende Termine, die nicht mehr ganz in die Kachel passen, ausblenden. Heutige bleiben, notfalls scrollt nur die Liste. */
+function fitPlan() {
+  const p = $('plan'), k = [...p.children]; for (const x of k) x.hidden = false; if (!wide.matches) return;
+  const end = p.getBoundingClientRect().bottom + 1, a = k.findIndex(x => x.classList.contains('up')); if (a < 0) return;
+  let i = k.findIndex((x, j) => j >= a && x.getBoundingClientRect().bottom > end); if (i < 0) return; if (k[i - 1]?.classList.contains('up')) i--;
+  for (const x of k.slice(i)) x.hidden = true;
 }
 const ro = new ResizeObserver(() => skyArg && sky(...skyArg)); ro.observe($('sky')); addEventListener('resize', () => { if (Store.state.in) render(); });
 
@@ -644,5 +652,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
   navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) { neu = true; fresh(); } }); document.addEventListener('visibilitychange', fresh);
 }
 { const h = location.hash.slice(1); if (h === 'woche' || h === 'uni') tab = h; }
-Store.start(render); Gym.start(render);
+Store.start(render); Gym.start(render); document.fonts?.ready.then(() => Store.state.in && render());
 }
