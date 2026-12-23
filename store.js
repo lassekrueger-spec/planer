@@ -76,6 +76,27 @@ const Store = (() => {
     if (r.ok) return login(email, password); const w = (await r.json().catch(() => ({}))).error;
     return { email: 'Die E-Mail-Adresse stimmt so nicht.', password: 'Das Passwort braucht mindestens 8 Zeichen und darf nicht zu einfach sein.', code: 'Der Startcode stimmt nicht. Öffne den Link aus dem Chat noch mal.', exists: 'Es gibt schon ein Konto. Melde dich damit an.' }[w] || 'Das hat nicht geklappt. Probier es gleich noch mal.';
   }
+  /* Passwort vergessen: Mail anfordern, dann mit dem Link daraus ein neues setzen. Der Link öffnet die App im Browser (Hash mit Token),
+     oder man fügt ihn ein, zum Beispiel in der App auf dem Home-Bildschirm. Läuft über einen eigenen Client, damit der normale Login unberührt bleibt. */
+  let rc = null;
+  async function forgot(email) {
+    const { error: e } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).catch(error => ({ error })); if (!e) return '';
+    return e.status === 429 ? 'Es gehen nur wenige Mails pro Stunde raus. Schau, ob schon eine da ist, oder probier es später noch mal.' : /not.authorized/i.test((e.code || '') + (e.message || '')) ? 'An diese Adresse kann der Planer keine Mail schicken. Schreib Claude im Projekt, dann setzt du dein Passwort dort zurück.' : /invalid/i.test(e.code || '') ? 'Die E-Mail-Adresse stimmt so nicht.' : ERR(e);
+  }
+  async function recover(link, password) {
+    const DEAD = 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere eine neue Mail an.';
+    try {
+      if (!rc) {
+        const c = supabase.createClient(URL0, KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'planer_neu' } }), g = k => (link.match(new RegExp('[?&#]' + k + '=([^&#\\s]+)')) || [])[1];
+        if (!g('access_token') && !g('token')) return 'Das ist nicht die richtige Adresse. Kopiere sie ganz, nachdem du auf den Link in der Mail getippt hast.';
+        const { data, error } = g('access_token') ? await c.auth.setSession({ access_token: decodeURIComponent(g('access_token')), refresh_token: decodeURIComponent(g('refresh_token') || '') }) : await c.auth.verifyOtp({ token_hash: decodeURIComponent(g('token')), type: 'recovery' });
+        if (error || !data.session) return error?.status && error.status < 500 && error.status !== 429 || !error ? DEAD : ERR(error); rc = c;
+      }
+      const { data, error } = await rc.auth.updateUser({ password });
+      if (error && !/same_password/.test(error.code || '')) { if (/weak_password/.test(error.code || '')) return 'Das Passwort ist zu einfach. Nimm ein anderes.'; if (error.status === 401 || error.status === 403) { rc = null; return DEAD; } return ERR(error); }
+      const mail = data?.user?.email || (await rc.auth.getUser()).data.user?.email; rc.auth.signOut({ scope: 'local' }).catch(() => {}); rc = null; return await login(mail, password);
+    } catch (e) { return ERR(e); }
+  }
   async function logout() { await push(); if (q.size) return false; await sb.auth.signOut({ scope: 'local' }); wipe(); out(); return true; }
-  return { D, put, start, login, register, logout, sync, get state() { return { in: !!uid, ready: ready && !!uid, off, open: q.size, mail: get('konto')?.mail || '' }; } };
+  return { D, put, start, login, register, forgot, recover, logout, sync, get state() { return { in: !!uid, ready: ready && !!uid, off, open: q.size, mail: get('konto')?.mail || '' }; } };
 })();

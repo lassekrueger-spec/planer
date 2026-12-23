@@ -17,7 +17,7 @@ const Gym = (() => {
       if (!s.session) { on = false; data = null; store(null); return; } // Login abgelaufen
       const me = s.session.user.id;
       const [w, u] = await Promise.all([
-        sb.from('workouts').select('id,date,data,duration_min,volume_kg,cardio_min,set_count,bodyweight').eq('user_id', me).eq('deleted', false).order('date', { ascending: false }).order('client_updated_at', { ascending: false }).limit(100),
+        sb.from('workouts').select('id,date,data,duration_min,volume_kg,cardio_min,set_count,bodyweight').eq('user_id', me).eq('deleted', false).order('date', { ascending: false }).order('client_updated_at', { ascending: false }).limit(300),
         sb.from('user_state').select('settings:data->settings').eq('user_id', me).maybeSingle(),
       ]);
       if (w.error || u.error) throw w.error || u.error; if (r !== run) return;

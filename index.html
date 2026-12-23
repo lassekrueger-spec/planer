@@ -31,6 +31,7 @@
     <a href="#heute" data-tab="heute"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/></svg>Heute</a>
     <a href="#woche" data-tab="woche"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Woche</a>
     <a href="#uni" data-tab="uni"><svg viewBox="0 0 24 24"><path d="M3 9.500L12 5l9 4.500-9 4.500zM7 12v4.500c2.500 2 7.500 2 10 0V12M21 9.500V15"/></svg>Uni</a>
+    <a href="#ziele" data-tab="ziele"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-2.500 7 2 12 0v9c-5 2-8-2.500-12 0"/></svg>Ziele</a>
     <button id="plus" class="glow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Clear your head</span></button>
   </nav>
   <button id="gear" class="ico" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg></button>
@@ -90,10 +91,12 @@
     <h2 id="wt"></h2>
     <label id="jump" aria-label="Zu Datum springen"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><input type="date" id="jumpd" aria-label="Zu Datum springen"></label>
     <form id="say"><input id="sayi" maxlength="600" autocomplete="off" aria-label="Eintrag in eigenen Worten" placeholder="Schreib’s, wie du’s sagst: Zahnarzt Di 16 Uhr"></form>
+    <button data-a="review" id="wrev">Rückblick</button>
     <button class="glow" data-a="new">Neu</button>
   </div>
   <div id="strip"></div>
   <div id="cal"></div>
+  <button data-a="review" id="wrev2">Rückblick auf diese Woche</button>
   <div id="nums"></div>
 </main>
 
@@ -106,6 +109,25 @@
     <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 20v-6M10 20V9M15 20v-9M20 20V5"/></svg>Lernzeit pro Woche<span class="key"><i class="y"></i>gelernt<i></i>geplant</span></h2><div id="weeks"></div><p class="m wl"><i></i>Klausurwoche. Antippen öffnet die Woche.</p></section>
   </div>
 </main>
+
+<main id="ziele" hidden>
+  <div id="zbar"><button class="ico" data-a="zy" data-n="-1" aria-label="Jahr zurück"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><h2 id="zt"></h2><button class="ico" data-a="zy" data-n="1" aria-label="Jahr vor"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
+    <form id="zsay"><input id="zsayi" maxlength="1000" autocomplete="off" enterkeyhint="done" aria-label="Neues Ziel" placeholder="Neues Ziel, zum Beispiel 12 Bücher lesen"></form></div>
+  <div id="goals"></div>
+</main>
+
+<main id="rueck" hidden>
+  <div id="rbar"><button class="ico" data-a="rw" data-n="-1" aria-label="Woche zurück"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><h2 id="rt"></h2><button class="ico" data-a="rw" data-n="1" id="rnext" aria-label="Woche vor"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button><button data-a="rcal" id="rcal">Kalender</button></div>
+  <div id="rnums"></div>
+  <div id="rgrid">
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M12 7c-2-1.500-5-2-8-1.500V18c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5.500C17 5 14 5.500 12 7zM12 7v12.500"/></svg>Lernblöcke und Aufgaben</h2><div id="rblk"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 0 1 12-5l2 2M19 5v4h-4M19 12a7 7 0 0 1-12 5l-2-2M5 19v-4h4"/></svg>Habits</h2><div id="rhab"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M4 9.500v5M7 7v10M17 7v10M20 9.500v5M7 12h10"/></svg>Training</h2><div id="rgym"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M5 7l1.500 1.500L9 6M5 15l1.500 1.500L9 14M12 7.500h7M12 15.500h7"/></svg>Erledigte To-dos</h2><div id="rtodo"></div></section>
+    <section class="tile"><h2><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-2.500 7 2 12 0v9c-5 2-8-2.500-12 0"/></svg>Ziele</h2><div id="rziel"></div></section>
+    <section class="tile" id="rnw"><h2><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Die Woche danach</h2><div id="rnx"></div></section>
+  </div>
+</main>
 </div>
 
 <dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
@@ -114,6 +136,7 @@
 <script src="core.js"></script>
 <script src="lesen.js"></script>
 <script src="essen.js"></script>
+<script src="ziele.js"></script>
 <script src="store.js"></script>
 <script src="gym.js"></script>
 <script src="app.js"></script>
