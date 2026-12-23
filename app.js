@@ -57,9 +57,9 @@ function render() {
   const t = today(); if (t !== seen) { if (sel === seen) sel = t; seen = t; }
   const st = Store.state; ready = st.ready; const g = !st.in || gm === 'pw'; $('gate').hidden = !g; $('app').hidden = g; if (g) return gate();
   $('stat').textContent = stat(st);
-  $('heute').hidden = tab !== 'heute'; $('woche').hidden = tab !== 'woche'; $('uni').hidden = tab !== 'uni'; $('ziele').hidden = tab !== 'ziele'; $('rueck').hidden = tab !== 'rueck';
+  $('heute').hidden = tab !== 'heute'; $('woche').hidden = tab !== 'woche'; $('uni').hidden = tab !== 'uni'; $('ziele').hidden = tab !== 'ziele'; $('rueck').hidden = tab !== 'rueck'; $('ideen').hidden = tab !== 'ideen';
   for (const a of document.querySelectorAll('#tabs a')) a.dataset.tab === (tab === 'rueck' ? 'woche' : tab) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  rAlerts(); tab === 'heute' ? rToday() : tab === 'woche' ? rWeek() : tab === 'uni' ? rUni() : tab === 'ziele' ? rZiele() : rRueck();
+  rAlerts(); tab === 'heute' ? rToday() : tab === 'woche' ? rWeek() : tab === 'uni' ? rUni() : tab === 'ziele' ? rZiele() : tab === 'ideen' ? rIdeen() : rRueck();
 }
 function rAlerts() {
   const note = weekNote(), tr = tab === 'rueck' || note ? trouble().filter(x => x.why === 'clash') : trouble(), t = today(); let s = note; // Verpasstes klärt dann der Rückblick
@@ -401,6 +401,82 @@ function editStand(id) {
   }); F.onchange = null; $('f_v').select();
 }
 
+/* ---------- Ideen: Liste und Mindmap zeigen denselben Baum (t: idea), siehe ideen.js ---------- */
+const LOOSE = '_lose', ROOT = '_mitte', SHUT = 'planer_ideen_zu', IVIEW = 'planer_ideen_ansicht', TINT = ['#8092ff', '#7fd3e6', '#ff917b', '#d0ad78', '#8fd6a0', '#e59ad8'], phone = matchMedia('(max-width:760px)');
+let isel = '', shut = new Set();
+const ideas = () => all('idea'), topics = () => ideas().filter(x => x.topic).sort((a, b) => (a.at || 0) - (b.at || 0)), mapOn = () => !phone.matches && LS(IVIEW) === 'map';
+const tint = x => x.id === LOOSE ? '#9da1bd' : TINT[(x.col || 0) % TINT.length];
+/* Was aus der Idee geworden ist: [Text, Datensatz-Id], solange es das noch gibt */
+const made = x => { const d = x.made && D.get(x.made); return d ? [d.t === 'goal' ? `Ziel ${d.year}${d.done ? ', geschafft' : ''}` : `To-do${d.done ? ', erledigt' : ''}`, x.made] : null; };
+const imoves = (x, T) => { const no = new Set(Ideen.under(x)), o = [['', 'Unsortiert']], walk = (k, n) => { if (no.has(k.id)) return; o.push([esc(k.id), '\u2003'.repeat(n) + esc(k.title.slice(0, 60))]); k.kids.forEach(y => walk(y, n + 1)); }; T.top.forEach(t => walk(t, 0)); if (T.loose.some(l => !no.has(l.id))) T.loose.forEach(l => walk(l, 0)); return o; };
+function iact(x, T) {
+  const id = esc(x.id), m = made(x);
+  return `<div class="ia">${m ? `<button class="chip" data-a="iopen" data-id="${id}">${m[0].startsWith('Ziel') ? 'Ziel' : 'To-do'} öffnen</button>` : `<button class="chip" data-a="itodo" data-id="${id}" data-k="it${id}">Als To-do</button><button class="chip" data-a="iziel" data-id="${id}">Als Ziel ${zyear()}</button>`}<button class="chip" data-a="iedit" data-id="${id}">Bearbeiten</button>
+<select data-move="${id}" aria-label="Verschieben nach">${opt([['-', 'Verschieben nach …'], ...imoves(x, T)], '-')}</select><form class="addf" data-idea="${id}"><input maxlength="300" autocomplete="off" aria-label="Idee darunter" placeholder="Idee darunter" data-k="iu${id}"></form></div>`;
+}
+function irow(x, T, n) {
+  const id = esc(x.id), on = isel === x.id, zu = shut.has(x.id), m = made(x), sub = [m && m[0], x.note && x.note.split('\n')[0].slice(0, 90)].filter(Boolean).join(', ');
+  return `<div class="ir ${on ? 'on' : ''}" style="--d:${Math.min(n, 5)}"><div class="it">${x.kids.length ? `<button class="tw" data-a="ishut" data-id="${id}" data-k="iz${id}" aria-expanded="${!zu}" aria-label="${esc(x.title)} ${zu ? 'aufklappen' : 'zuklappen'}"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>` : '<i class="dot"></i>'}<button class="t" data-a="isel" data-id="${id}" data-k="ii${id}" aria-expanded="${on}">${esc(x.title)}${zu && x.kids.length ? `<span class="n">${Ideen.count(x)}</span>` : ''}${sub ? `<small>${esc(sub)}</small>` : ''}</button></div>${on ? iact(x, T) : ''}</div>${zu ? '' : x.kids.map(k => irow(k, T, n + 1)).join('')}`;
+}
+function rIdeen() {
+  const T = Ideen.tree(ideas()), n = ideas().filter(x => !x.topic).length, map = mapOn(); if (isel && !D.has(isel)) isel = '';
+  html($('it'), `Ideen<small>${n ? n === 1 ? 'eine Idee' : n + ' Ideen' : ''}</small>`); for (const b of $('iview').children) b.setAttribute('aria-pressed', (b.dataset.v === 'map') === map);
+  $('ilist').hidden = map; $('imap').hidden = !map; if (map) return rMap(T);
+  const card = (x, l) => { const id = esc(x.id), zu = shut.has(x.id), c = l.reduce((q, k) => q + 1 + Ideen.count(k), 0); return `<section class="tile ic" style="--c:${tint(x)}"><div class="row"><button class="t" data-a="ishut" data-id="${id}" data-k="ic${id}" aria-expanded="${!zu}">${esc(x.title)}<span class="n">${c}</span></button>${x.topic ? `<button class="ico quiet" data-a="iedit" data-id="${id}" aria-label="Thema ${esc(x.title)} bearbeiten"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg></button>` : ''}</div>${zu ? '' : `${l.map(k => irow(k, T, 0)).join('')}${x.topic ? `<form class="addf" data-idea="${id}"><input maxlength="300" autocomplete="off" aria-label="Idee zu ${esc(x.title)}" placeholder="Idee dazu" data-k="ia${id}"></form>` : ''}`}</section>`; };
+  html($('ilist'), (T.loose.length ? card({ id: LOOSE, title: 'Unsortiert' }, T.loose) : '') + T.top.map(x => card(x, x.kids)).join('') + (ready ? `<section class="tile ic inew">${!n && !T.top.length ? '<p class="zl">Was geht dir durch den Kopf?</p><p class="m">Schreib eine Idee oben ins Feld oder überall im Planer mit „Idee: …“. Mit „Geschenke: Kochkurs“ landet sie gleich beim passenden Thema.</p>' : ''}<form id="itopic"><input maxlength="60" autocomplete="off" aria-label="Neues Thema" placeholder="Neues Thema, zum Beispiel Essen" data-k="itopic"><button class="ico" aria-label="Thema anlegen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></form></section>` : ''));
+}
+/* Mindmap: Knoten zeichnen, messen, dann ausrechnen und hinstellen. Zu groß für die Kachel: erst verkleinern, dann scrollen. */
+let mapKey = '';
+function rMap(T, again) {
+  if (md?.on) return; const root = { id: ROOT, title: 'Ideen', kids: [...T.top, ...(T.loose.length ? [{ id: LOOSE, title: 'Unsortiert', kids: T.loose }] : [])] }, box = $('iscroll'), st = $('istage'), nodes = [];
+  const walk = (x, c, d) => { nodes.push([x, c, d]); if (!shut.has(x.id)) for (const k of x.kids) walk(k, d ? c : tint(k), d + 1); }; walk(root, '#c3ccff', 0);
+  $('imap').style.height = Math.max(420, innerHeight - $('imap').getBoundingClientRect().top - scrollY - 28) + 'px';
+  html($('iact'), isel && T.by.get(isel) && !T.by.get(isel).topic ? `<div class="ih"><b>${esc(T.by.get(isel).title)}</b><button class="ico quiet" data-a="isel" data-id="${esc(isel)}" aria-label="Schließen">${X}</button></div>` + iact(T.by.get(isel), T) : T.top.length || T.loose.length ? '<p class="m">Idee antippen für mehr. Mit der Maus auf eine andere Idee oder ein Thema ziehen, um sie dort anzuhängen.</p>' : '<p class="m">Noch leer. Schreib oben zum Beispiel „Essen: Ramen-Abend“, dann wächst hier die Karte.</p>');
+  const s = nodes.map(([x, c, d]) => { const id = esc(x.id), m = made(x), zu = shut.has(x.id) && x.kids.length; return `<button class="mn d${Math.min(d, 2)} ${isel === x.id ? 'on' : ''}" style="--c:${c}" data-n="${id}" ${d ? `data-a="${d === 1 && x.id !== LOOSE ? 'iedit' : x.id === LOOSE ? 'ishut' : 'isel'}" data-id="${id}" data-k="mn${id}"` : 'tabindex="-1"'}>${esc(x.title)}${zu ? `<span class="n">${Ideen.count(x)}</span>` : ''}${m ? `<small>${m[0]}</small>` : ''}</button>${d && x.kids.length ? `<button class="mf" data-a="ishut" data-id="${id}" data-f="${id}" style="--c:${c}" aria-label="${esc(x.title)} ${zu ? 'aufklappen' : 'zuklappen'}">${zu ? '+' : '−'}</button>` : ''}`; }).join('');
+  const key = s + box.clientWidth + 'x' + box.clientHeight + document.fonts?.status; if (key === mapKey && !again && st.firstChild) return; mapKey = key; st.style.transform = ''; html(st, '<svg id="ilines" aria-hidden="true"></svg>' + s);
+  const el = new Map([...st.querySelectorAll('.mn')].map(e => [e.dataset.n, e])), size = id => [el.get(id).offsetWidth, el.get(id).offsetHeight], L = Ideen.layout(root, size, id => shut.has(id)), P = 28, W = L.w + 2 * P, Hh = L.h + 2 * P, k = Math.max(.6, Math.min(1.4, box.clientWidth / W, box.clientHeight / Hh)), X0 = P - L.x0, Y0 = P - L.y0; let path = '';
+  for (const [x, c] of nodes) { const p = L.pos.get(x.id), [w, hh] = size(x.id); el.get(x.id).style.translate = `${p.x + X0}px ${p.y + Y0}px`; const f = st.querySelector(`[data-f="${CSS.escape(x.id)}"]`), ox = p.x + X0 + (p.side < 0 ? 0 : w), oy = p.y + Y0 + hh / 2; if (f) f.style.translate = `${ox + (p.side < 0 ? -17 : -5)}px ${oy - 11}px`;
+    if (!shut.has(x.id)) for (const y of x.kids) { const q = L.pos.get(y.id), [qw, qh] = size(y.id), a = x.id === ROOT ? X0 + (q.side < 0 ? -1 : 1) * w * .3 : ox, b = q.x + X0 + (q.side < 0 ? qw : 0), e = q.y + Y0 + qh / 2, m = (a + b) / 2, col = x.id === ROOT ? tint(y) : c; path += `<path d="M${a} ${oy}C${m} ${oy} ${m} ${e} ${b} ${e}" stroke="${col}" stroke-width="${x.id === ROOT ? 4 : 2}"/>`; } }
+  const g = $('ilines'); g.setAttribute('width', W); g.setAttribute('height', Hh); g.innerHTML = path; Object.assign(st.style, { width: W + 'px', height: Hh + 'px', transform: `translate(${Math.max(0, (box.clientWidth - W * k) / 2)}px,${Math.max(0, (box.clientHeight - Hh * k) / 2)}px) scale(${k})`, marginRight: -(W - W * k) + 'px', marginBottom: -(Hh - Hh * k) + 'px' }); st._k = k;
+}
+/* Umhängen per Maus in der Mindmap */
+let md = null;
+$('istage').addEventListener('pointerdown', e => { const n = e.target.closest('.mn'), x = n && D.get(n.dataset.n); if (!x || x.topic || e.button || e.pointerType !== 'mouse' || !ready) return; md = { n, id: n.dataset.n, x: e.clientX, y: e.clientY, no: new Set(Ideen.under(Ideen.tree(ideas()).by.get(n.dataset.n))), pid: e.pointerId }; });
+addEventListener('pointermove', e => {
+  if (!md || e.pointerId !== md.pid) return; const dx = e.clientX - md.x, dy = e.clientY - md.y; if (!md.on) { if (Math.hypot(dx, dy) < 6) return; md.on = true; md.n.classList.add('drag'); }
+  const k = $('istage')._k || 1; md.n.style.transform = `translate(${dx / k}px,${dy / k}px)`; const o = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.mn'), ok = o && !md.no.has(o.dataset.n) ? o : null; if (md.o !== ok) { md.o?.classList.remove('drop'); ok?.classList.add('drop'); md.o = ok; }
+});
+const mdrop = ok => { const m = md; if (!m) return; md = null; if (!m.on) return; noClick = Date.now(); m.n.classList.remove('drag'); m.n.style.transform = ''; m.o?.classList.remove('drop'); if (ok && m.o) imove(m.id, [ROOT, LOOSE].includes(m.o.dataset.n) ? '' : m.o.dataset.n); else render(); };
+addEventListener('pointerup', e => md && e.pointerId === md.pid && mdrop(true)); addEventListener('pointercancel', () => mdrop(false)); addEventListener('keydown', e => { if (e.key === 'Escape') mdrop(false); });
+function imove(id, up) { const x = D.get(id); if (!x || (x.up || '') === up) return render(); if (up) { shut.delete(up); saveShut(); } change([[id, { ...x, up }]], up ? `Hängt jetzt an „${D.get(up).title}“` : 'Jetzt unsortiert', true); }
+const saveShut = () => LS(SHUT, [...shut].filter(i => i === LOOSE || D.has(i)).join(' '));
+/* Neue Ideen und Themen aus [{topic, title}] */
+function addIdeas(L, up = '') {
+  const T = topics(), out = [], msg = []; let i = 0;
+  for (const { topic, title } of L) {
+    let t = topic && Ideen.find(topic, T); if (topic && !t) { t = { t: 'idea', topic: true, title: topic.slice(0, 60), up: '', col: T.length % TINT.length, at: Date.now() + i, id: 'i_' + uid() + i++ }; T.push(t); out.push([t.id, t]); if (!title) msg.push(`Neues Thema: ${t.title}`); }
+    if (!title) continue; out.push(['i_' + uid() + i, { t: 'idea', title, up: t ? t.id : up, at: Date.now() + i++ }]); msg.push(t ? `${t.title}: ${title}` : up ? title : `Idee: ${title}`);
+  }
+  if (!out.length) { toast(L.length ? 'Das Thema gibt es schon.' : 'Schreib erst eine Idee auf.'); return false; }
+  for (const x of out) shut.delete(x[1].up || LOOSE); saveShut(); return change(out, msg.slice(0, 4).join('\n') + (msg.length > 4 ? `\nund ${msg.length - 4} weitere` : ''), true);
+}
+function editIdee(id) {
+  const o = D.get(id), T = Ideen.tree(ideas()), x = T.by.get(id); if (!x) return;
+  open(`<h2>${o.topic ? 'Thema' : 'Idee'}</h2><label>${o.topic ? 'Name' : 'Idee'}<input id="f_t" required maxlength="${o.topic ? 60 : 300}" autocomplete="off" value="${esc(o.title)}"></label>${o.topic ? `<div class="seg sw6" role="radiogroup" aria-label="Farbe">${TINT.map((c, i) => `<label style="--c:${c}"><input type="radio" name="col" value="${i}" aria-label="Farbe ${i + 1}" ${i === (o.col || 0) % TINT.length ? 'checked' : ''}><span><i></i></span></label>`).join('')}</div>` : `<label>Notiz<textarea id="f_b" class="big" maxlength="4000">${esc(o.note)}</textarea></label><label>Gehört zu<select id="f_up">${opt(imoves(x, T), esc(o.up && T.by.has(o.up) ? o.up : ''))}</select></label>`}
+<div class="end"><button class="del l" value="del" formnovalidate>Löschen</button><button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
+    if (a === 'x') return dlg.close();
+    if (a === 'del') { dlg.close(); return change([[id, null], ...x.kids.map(k => [k.id, { ...D.get(k.id), up: o.topic ? '' : o.up || '' }])], `Gelöscht: ${o.title}${x.kids.length ? o.topic ? '\nDie Ideen darin sind jetzt unsortiert' : '\nDie Ideen darunter bleiben' : ''}`, true); }
+    if (!v('f_t')) return say('Hier fehlt noch der Text.'); if (o.topic && topics().some(t => t.id !== id && t.title.toLowerCase() === v('f_t').toLowerCase())) return say('Das Thema gibt es schon.');
+    dlg.close(); change([[id, { ...o, title: v('f_t'), ...(o.topic ? { col: +pick('col') } : { note: $('f_b').value.trim(), up: v('f_up') }) }]], 'Gespeichert', true);
+  }); F.onchange = null;
+}
+/* Aus einer Idee wird ein To-do oder Jahresziel. Die Idee bleibt und zeigt, was daraus wurde. */
+function ideaTo(id, goal) {
+  const x = D.get(id), kids = Ideen.tree(ideas()).by.get(id).kids, at = Date.now(); if (!goal) { const k = 't_' + uid(); return change([[k, { t: 'task', title: x.title.slice(0, 160), area: 'privat', due: '', min: 0, at }], [id, { ...x, made: k }]], `Neues To-do: ${x.title}`, true); }
+  const y = zyear(), r = Ziele.read(x.title, all('habit'), y, zctx()), g = r.length === 1 ? r[0] : { t: 'goal', year: y, title: x.title.slice(0, 120), area: 'privat', by: 'schritt', unit: '', from: 0, to: 0, due: '' }, k = 'z_' + uid(); if (g.by === 'schritt' && kids.length) g.steps = [...new Set(kids.map(q => q.title.slice(0, 120)))].map(n => ({ n, done: '' }));
+  return change([[k, { ...g, at }], [id, { ...x, made: k }]], `Neues Ziel ${y}: ${g.title}${g.steps ? `, mit ${g.steps.length} ${g.steps.length === 1 ? 'Schritt' : 'Schritten'}` : ''}`, true);
+}
+
 /* ---------- Wochenrückblick ---------- */
 let rw = null; const LAST = 'planer_rueck', rmon = () => rw ?? mon(today() - 1 + (C.dow(today()) ? 1 : 0)); // montags steht noch die letzte Woche da
 /* Verpasste Blöcke, die einen neuen Slot bekommen, merkt sich die Woche (t: week), sonst sähe der Rückblick besser aus, als die Woche war */
@@ -622,6 +698,7 @@ function doneBlock(id) { const done = !D.get(id).done, l = tickBlock(id, done); 
 /* ---------- Clear your head: Enter trägt ein, ändert, löscht und hakt ab. Den Text liest lesen.js ---------- */
 let rawT = ''; const DK = 'planer_entwurf', LS = (k, val) => { try { if (val === undefined) return localStorage.getItem(k) || ''; val ? localStorage.setItem(k, val) : localStorage.removeItem(k); } catch (e) {} return ''; };
 const setRaw = t => { rawT = t; LS(DK, t); for (const i of ['brain1', 'f_b']) if ($(i) && $(i).value !== t) $(i).value = t; };
+shut = new Set(LS(SHUT).split(' ').filter(Boolean)); // zugeklappte Themen und Ideen
 setRaw(LS(DK)); $('brain1').oninput = e => setRaw(e.target.value);
 const enterKey = f => e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f(); } };
 const send = () => { const left = enter(rawT); if (left === false) return; setRaw(left); if (dlg.open && !left) dlg.close(); };
@@ -634,6 +711,7 @@ function enter(text, src) {
   text = text.trim(); if (!text) { toast('Schreib erst etwas auf.'); return false; }
   if (!ready) { toast('Noch nicht verbunden, bitte kurz warten.'); return false; }
   if (/^(bitte\s+)?(alles\s+|letztes\s+)?(rückgängig|undo)(\s+machen)?[.!]?$/i.test(text)) { const u = back.at(-1); u ? (u(), toast('Rückgängig gemacht')) : toast('Es gibt gerade nichts zum Rückgängigmachen.'); return ''; }
+  { const p = Ideen.pick(text, topics()); if (p.got.length) { if (!addIdeas(p.got)) return false; if (!p.rest) return ''; const r = enter(p.rest, src); return r === false ? p.rest : r; } } // „Idee: …“, der Rest geht den normalen Weg
   { const m = text.match(/^(?:jahres)?ziele?(?:\s+20\d\d)?\s*:\s*([\s\S]+)/i); if (m) return addGoals(m[1]) ? '' : false; } // „Ziel: 12 Bücher lesen“
   if (Essen.only(text)) return eat(text); // „Döner 700 kcal“
   /* „Mathe fällt aus“ meint die Vorlesung. Lernblöcke zählen nur mit, wenn es im Text ums Lernen geht. */
@@ -732,6 +810,8 @@ const ACT = {
   task: b => { const done = !D.get(b.dataset.id).done, l = tickTask(b.dataset.id, done); change(l, done ? (l.some(x => !x[1]) ? 'Erledigt, offene Slots sind wieder frei' : 'Erledigt') : 'Wieder offen', true); },
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
   dot: b => { const d = C.str(+b.dataset.day), o = dayDoc(d), done = { ...o.done }; done[b.dataset.id] ? delete done[b.dataset.id] : done[b.dataset.id] = true; change([['d_' + d, { ...o, done }]], '', true); },
+  iview: b => { LS(IVIEW, b.dataset.v); render(); }, isel: b => { isel = isel === b.dataset.id ? '' : b.dataset.id; render(); }, ishut: b => { const i = b.dataset.id; shut.has(i) ? shut.delete(i) : shut.add(i); saveShut(); render(); }, iedit: b => editIdee(b.dataset.id), itodo: b => ideaTo(b.dataset.id), iziel: b => ideaTo(b.dataset.id, true),
+  iopen: b => { const m = made(D.get(b.dataset.id)); if (m) D.get(m[1]).t === 'goal' ? editZiel(m[1]) : editTask(m[1]); },
   ziel: b => editZiel(b.dataset.id), zstand: b => editStand(b.dataset.id), zy: b => { zy = zyear() + +b.dataset.n; render(); }, rw: b => { rw = Math.min(mon(today()), rmon() + 7 * +b.dataset.n); render(); }, go2: b => go(b.dataset.to), review: () => { const m = mon(sel) < mon(today()) ? mon(sel) : null; go('rueck'); if (m) { rw = m; render(); } }, rcal: () => go('woche', rmon() === mon(today()) ? today() : rmon()), catch: () => replan(missed()), reclash: () => replan(trouble().filter(x => x.why === 'clash')),
   zplus: b => { const g = D.get(b.dataset.id), s = Ziele.state(g, zctx()), n = Math.max(s.from ?? 0, (s.v ?? 0) + +b.dataset.n); change([[b.dataset.id, zlog(g, n)]], n >= g.to && s.v < g.to ? `Ziel geschafft: ${g.title}` : '', true); },
   zdone: b => { const g = D.get(b.dataset.id); change([[b.dataset.id, { ...g, done: g.done ? '' : C.str(today()) }]], g.done ? 'Wieder offen' : `Ziel geschafft: ${g.title}`, true); },
@@ -740,7 +820,7 @@ const ACT = {
   water: b => { const d = C.str(today()), o = dayDoc(d); change([['d_' + d, { ...o, water: Math.max(0, Math.min(30, (o.water || 0) + +b.dataset.n)) }]], '', true); },
   wk: b => { sel += 7 * +b.dataset.n; render(); }, day: b => { sel = +b.dataset.day; render(); }, now: () => { sel = today(); render(); }, go: b => go('woche', +b.dataset.day),
 };
-const TABS = ['heute', 'woche', 'uni', 'ziele', 'rueck'];
+const TABS = ['heute', 'woche', 'uni', 'ziele', 'rueck', 'ideen'];
 document.addEventListener('click', e => {
   if (Date.now() - noClick < 120) return;
   const b = e.target.closest('[data-a]'); if (b) { if (!b.disabled) ACT[b.dataset.a]?.(b); return; }
@@ -751,7 +831,9 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TAB
 $('plus').onclick = brain; $('sort1').onclick = send; $('gear').onclick = settings; $('brain1').onkeydown = enterKey(send);
 $('jumpd').onchange = e => { if (C.isD(e.target.value)) { sel = C.num(e.target.value); render(); } }; $('jumpd').onclick = e => { try { e.target.showPicker(); } catch (x) {} };
 const field = (f, i, src, go) => { f.onsubmit = e => { e.preventDefault(); if (!i.value.trim()) return; const left = go ? (go(i.value.trim()) ? '' : false) : enter(i.value, src); if (left !== false) i.value = left; }; };
-field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo'); field($('usay'), $('usayi'), 'uni'); field($('zsay'), $('zsayi'), '', addGoals);
+field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo'); field($('usay'), $('usayi'), 'uni'); field($('zsay'), $('zsayi'), '', addGoals); field($('isay'), $('isayi'), '', s => { const p = Ideen.pick(s, topics()); return addIdeas(p.got.length && !p.rest ? p.got : Ideen.lines(s, topics())); });
+$('ideen').addEventListener('submit', e => { if (e.target.id === 'isay') return; e.preventDefault(); const i = e.target.querySelector('input'), s = i.value.trim(); if (!s) return; i.value = ''; if (!(e.target.id === 'itopic' ? addIdeas([{ topic: s, title: '' }]) : addIdeas([{ topic: '', title: s[0].toUpperCase() + s.slice(1) }], e.target.dataset.idea))) i.value = s; });
+$('ideen').addEventListener('change', e => { const id = e.target.dataset?.move; if (id && e.target.value !== '-') imove(id, e.target.value); }); phone.addEventListener('change', () => render());
 $('goals').addEventListener('submit', e => { e.preventDefault(); const i = e.target.querySelector('input'), n = i.value.trim(), id = e.target.dataset.goal, g = D.get(id); if (!n || !g) return; i.value = ''; change([[id, { ...g, steps: [...(g.steps || []), { n, done: '' }] }]], '', true); });
 $('keat').onsubmit = e => { e.preventDefault(); const i = $('keati'); if (!i.value.trim()) return; const left = eat(i.value); if (left !== false) i.value = left; i.focus(); };
 $('glog').onsubmit = async e => { e.preventDefault(); const b = $('glog').querySelector('button'); if (b.disabled) return; b.disabled = true; $('gl_e').textContent = ''; const err = await Gym.login(v('gl_m'), $('gl_p').value); b.disabled = false; $('gl_e').textContent = err; if (!err) $('gl_p').value = ''; };

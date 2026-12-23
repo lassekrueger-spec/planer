@@ -32,6 +32,7 @@
     <a href="#woche" data-tab="woche"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Woche</a>
     <a href="#uni" data-tab="uni"><svg viewBox="0 0 24 24"><path d="M3 9.500L12 5l9 4.500-9 4.500zM7 12v4.500c2.500 2 7.500 2 10 0V12M21 9.500V15"/></svg>Uni</a>
     <a href="#ziele" data-tab="ziele"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5c4-2.500 7 2 12 0v9c-5 2-8-2.500-12 0"/></svg>Ziele</a>
+    <a href="#ideen" data-tab="ideen"><svg viewBox="0 0 24 24"><path d="M9 17.500h6M10 20.500h4M8.500 14.500a6 6 0 1 1 7 0c-.7.6-1 1.200-1 3h-5c0-1.800-.3-2.400-1-3z"/></svg>Ideen</a>
     <button id="plus" class="glow"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Clear your head</span></button>
   </nav>
   <button id="gear" class="ico" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg></button>
@@ -116,6 +117,13 @@
   <div id="goals"></div>
 </main>
 
+<main id="ideen" hidden>
+  <div id="ibar"><h2 id="it"></h2><div class="seg" id="iview" role="group" aria-label="Ansicht"><button data-a="iview" data-v="">Liste</button><button data-a="iview" data-v="map">Mindmap</button></div>
+    <form id="isay"><input id="isayi" maxlength="2000" autocomplete="off" enterkeyhint="done" aria-label="Neue Idee" placeholder="Neue Idee, zum Beispiel Geschenke: Kochkurs"></form></div>
+  <div id="ilist"></div>
+  <div id="imap" class="tile" hidden><div id="iscroll"><div id="istage"></div></div><div id="iact"></div></div>
+</main>
+
 <main id="rueck" hidden>
   <div id="rbar"><button class="ico" data-a="rw" data-n="-1" aria-label="Woche zurück"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><h2 id="rt"></h2><button class="ico" data-a="rw" data-n="1" id="rnext" aria-label="Woche vor"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button><button data-a="rcal" id="rcal">Kalender</button></div>
   <div id="rnums"></div>
@@ -137,6 +145,7 @@
 <script src="lesen.js"></script>
 <script src="essen.js"></script>
 <script src="ziele.js"></script>
+<script src="ideen.js"></script>
 <script src="store.js"></script>
 <script src="gym.js"></script>
 <script src="app.js"></script>

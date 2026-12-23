@@ -1,6 +1,6 @@
 /* Offline-Start: Alle Dateien der App liegen auf dem Gerät. Die Version setzt ./version.sh vor jedem Hochladen. */
-const V = 'planer-04c9d28da2';
-const FILES = ['./', 'app.css', 'supabase.js', 'core.js', 'lesen.js', 'essen.js', 'ziele.js', 'store.js', 'gym.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'fonts/sofia-sans.woff2', 'fonts/sofia-sans-ext.woff2', 'fonts/sofia-sans-extra-condensed.woff2', 'fonts/sofia-sans-extra-condensed-ext.woff2'];
+const V = 'planer-1367167404';
+const FILES = ['./', 'app.css', 'supabase.js', 'core.js', 'lesen.js', 'essen.js', 'ziele.js', 'ideen.js', 'store.js', 'gym.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'fonts/sofia-sans.woff2', 'fonts/sofia-sans-ext.woff2', 'fonts/sofia-sans-extra-condensed.woff2', 'fonts/sofia-sans-extra-condensed-ext.woff2'];
 const fill = () => caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))));
 
 self.addEventListener('install', e => e.waitUntil(fill().then(() => self.skipWaiting())));
