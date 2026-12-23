@@ -5,9 +5,11 @@ Persönlicher Wochenplaner als Web-App für Handy und Laptop. Reines HTML, CSS u
 - `index.html`, `app.css`, `app.js`: Oberfläche
 - `core.js`: Kalender- und Slot-Rechnung
 - `lesen.js`: liest deutsche Eingaben wie „Bericht bis Freitag 3h“ oder „Friseur löschen“
+- `essen.js`: Kalorien aus Text wie „250 g Skyr, 2 Eier, Döner“, mit Richtwerten für gängige Lebensmittel, und Tagesziel
+- `gym.js`: liest die eigenen Trainings aus dem Gym-Tracker, schreibt dort nichts
 - `store.js`: Login und Speicherung, erst auf dem Gerät, dann in Supabase
 - `sw.js`: Start ohne Netz. Vor jedem Commit `./version.sh` ausführen, sonst bleibt auf den Geräten die alte Version.
 
-Der Schlüssel in `store.js` ist der öffentliche Supabase-Schlüssel. Einträge kann nur das eigene Konto lesen und ändern.
+Die Schlüssel in `store.js` und `gym.js` sind öffentliche Supabase-Schlüssel. Einträge kann nur das eigene Konto lesen und ändern.
 
 Schriften: Sofia Sans (SIL Open Font License, siehe `fonts/LICENSE`).

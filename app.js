@@ -73,14 +73,74 @@ function rAlerts() {
 
 /* ---------- Heute ---------- */
 const planRow = (x, now, is) => `<div class="pl ${ar(x.ev.area)} ${!x.all && x.e <= now || x.ev.done ? 'dim' : ''} ${is ? 'is' : ''} ${x.ev.done ? 'off' : ''}"><b>${x.all ? '·' : h(x.s)}</b><i></i><button class="t" data-a="ev" data-id="${esc(x.id)}" data-day="${x.day}" data-k="p${esc(x.id)}${x.day}">${esc(x.ev.title)}<small>${x.all ? 'Ganztägig' : 'bis ' + h(x.e)}${x.tb ? `, los um ${h(x.s - x.tb)}` : ''}${x.ev.task ? esc(topic(x.ev, x.id) || ', Aufgabe') : ''}</small></button>${x.ev.task ? ck(x.ev.done, 'blk', x.id, x.ev.title + ' erledigt') : ''}</div>`;
+/* ---------- Kalorien: ein Eintrag pro Lebensmittel (t: food), Tagesziel im Eintrag „kcal“. Das Lesen übernimmt essen.js ---------- */
+const foods = () => all('food').sort((a, b) => (a.at || 0) - (b.at || 0)), N0 = n => Math.round(n).toLocaleString('de-DE'); let kAll = false;
+function rFood() {
+  const t = C.str(today()), L = foods().filter(x => x.date === t).reverse(), sum = L.reduce((q, x) => q + x.kcal, 0), goal = D.get('kcal')?.goal || 0, left = goal - sum;
+  html($('ksum'), `<p class="big1"><b>${N0(sum)}</b><span>${goal ? `/${N0(goal)} kcal` : 'kcal heute'}</span>${goal ? `<em>${left > 0 ? `noch ${N0(left)} kcal` : left ? `${N0(-left)} kcal über dem Ziel` : 'genau am Ziel'}</em>` : ''}</p>${goal ? meter(sum, goal, 'Kalorien heute') : ''}`);
+  $('kgoal').textContent = goal ? 'Ziel' : 'Ziel ausrechnen';
+  html($('klist'), (kAll || L.length <= 3 ? L : L.slice(0, wide.matches ? 2 : 3)).map(x => `<div class="it"><button class="t" data-a="food" data-id="${esc(x.id)}" data-k="k${esc(x.id)}">${esc(Essen.label(x))}</button><b>${N0(x.kcal)}</b><button class="ico quiet" data-a="nofood" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">${X}</button></div>`).join('') + (L.length > 3 ? `<button class="fold" data-a="kall" data-k="kall" aria-expanded="${kAll}">${kAll ? 'Weniger zeigen' : `Alle ${L.length} zeigen`}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : ''));
+}
+/* Gibt zurück, was noch Kalorien braucht: Das bleibt im Feld stehen, dahinter nur noch die Zahl tippen */
+function eat(text) {
+  const { items, open } = Essen.read(text, foods()), at = Date.now(), date = C.str(today()), ask = open.length ? `Wie viele kcal hat „${open.at(-1)}“? Schreib die Zahl dahinter.` : '';
+  if (!items.length) { toast(ask || 'Darin habe ich kein Essen gefunden.'); return ask ? open.join(', ') + ' ' : false; }
+  const lines = items.slice(0, 4).map(x => `${Essen.label(x)}: ${N0(x.kcal)} kcal`); if (items.length > 4) lines.push(`und ${items.length - 4} weitere`); if (ask) lines.unshift(ask);
+  if (!change(items.map((x, i) => ['k_' + uid() + i, { t: 'food', date, at: at + i, ...x }]), lines.join('\n'), true)) return false;
+  return open.length ? open.join(', ') + ' ' : '';
+}
+function editFood(id) {
+  const o = D.get(id); if (!o) return;
+  open(`<h2>${esc(o.name)}</h2><label>Name<input id="f_t" required maxlength="80" autocomplete="off" value="${esc(o.name)}"></label><label>Kalorien<input id="f_k" type="number" inputmode="numeric" min="0" max="9999" required value="${o.kcal}"></label><p class="m">Beim nächsten Mal rechnet der Planer mit deinem Wert.</p>
+<div class="end"><button class="del l" value="del" formnovalidate>Löschen</button><button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
+    if (a === 'x') return dlg.close(); if (a === 'del') { dlg.close(); return change([[id, null]], 'Gelöscht', true); }
+    const k = Math.round(+v('f_k')); if (!v('f_t')) return say('Der Eintrag braucht einen Namen.'); if (!v('f_k') || !(k >= 0 && k < 10000)) return say('Bitte Kalorien zwischen 0 und 9999 eintragen.');
+    dlg.close(); change([[id, { ...o, name: v('f_t'), kcal: k, own: k !== o.kcal || !!o.own }]], 'Gespeichert', true);
+  }); F.onchange = null;
+}
+function editGoal() {
+  const o = D.get('kcal') || {}, g = Gym.data, kg = g?.kg || o.kg || '', y = new Date().getFullYear();
+  open(`<h2>Tagesziel</h2><div class="two"><label>Größe in cm<input id="f_h" type="number" inputmode="numeric" min="120" max="230" value="${esc(o.h)}"></label><label>Gewicht in kg<input id="f_kg" type="number" inputmode="decimal" step="any" min="30" max="250" value="${esc(kg)}"></label>
+<label>Geburtsjahr<input id="f_y" type="number" inputmode="numeric" min="${y - 100}" max="${y - 14}" value="${esc(o.y)}"></label><label>Formel für<select id="f_x">${opt([['', 'Bitte wählen'], ['m', 'Männer'], ['w', 'Frauen']], o.sex)}</select></label>
+<label>Alltag und Sport<select id="f_ac">${opt(Essen.ACT.map(([k, l]) => [k, l]), o.act || 1.4)}</select></label><label>Ich will<select id="f_ai">${opt(Essen.AIM.map(([k, l]) => [k, l]), o.aim ?? (g?.aim === 'gain' ? 300 : 0))}</select></label></div>
+<label>Ziel pro Tag in kcal<input id="f_g" type="number" inputmode="numeric" min="800" max="9000" required value="${esc(o.goal)}"></label><p class="m" id="f_n" style="margin-top:8px">Füll die Felder oben aus, dann rechnet der Planer das Ziel aus. Du kannst auch direkt eine Zahl eintragen.</p>
+<div class="end">${o.goal ? '<button class="del l" value="del" formnovalidate>Ohne Ziel</button>' : ''}<button class="quiet" value="x" formnovalidate>Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => {
+    if (a === 'x') return dlg.close(); if (a === 'del') { dlg.close(); return change([['kcal', { ...o, t: 'kcal', goal: 0 }]], 'Ziel entfernt', true); }
+    const goal = Math.round(+v('f_g')); if (!(goal >= 800 && goal <= 9000)) return say('Bitte ein Ziel zwischen 800 und 9000 kcal eintragen.');
+    dlg.close(); change([['kcal', { t: 'kcal', goal, h: +v('f_h') || '', kg: +v('f_kg') || '', y: +v('f_y') || '', sex: v('f_x'), act: +v('f_ac'), aim: +v('f_ai') }]], 'Gespeichert', true);
+  });
+  F.onchange = null; F.oninput = e => { if (!$('f_g') || e.target.id === 'f_g') return; const r = Essen.goal({ h: +v('f_h'), kg: +v('f_kg'), age: y - +v('f_y'), sex: v('f_x'), act: +v('f_ac'), aim: +v('f_ai') }); if (r) { $('f_g').value = r.goal; $('f_n').textContent = `Dein Verbrauch liegt bei etwa ${N0(r.use)} kcal am Tag. Das ist eine Schätzung nach der Mifflin-St.-Jeor-Formel.`; } };
+}
+
+/* ---------- Gym: Trainings aus dem Gym-Tracker, nur lesen, siehe gym.js ---------- */
+const vol = k => k >= 1000 ? (k / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' t' : N0(k) + ' kg', kgs = n => n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const facts = w => [w.min && w.min + ' Min', w.sets && (w.sets === 1 ? '1 Satz' : w.sets + ' Sätze'), w.vol && vol(w.vol), w.cardio && w.cardio + ' Min Cardio'].filter(Boolean).join(', ');
+function rGym() {
+  const g = Gym.data, on = Gym.on; $('glog').hidden = on; $('gbody').hidden = !on; if (!on) { $('gbw').textContent = ''; if (!$('gl_m').value) $('gl_m').value = Store.state.mail; return; }
+  if (!g) return html($('gbody'), `<p class="m">${Gym.off ? 'Deine Trainings sind gerade nicht erreichbar. Ich versuche es weiter.' : 'Lädt …'}</p>`);
+  const t = today(), m0 = mon(t), goal = g.goal || 3, L = g.list, per = m => new Set(L.filter(w => C.num(w.date) >= m && C.num(w.date) < m + 7).map(w => w.date)).size, n = per(m0);
+  $('gbw').textContent = g.kg ? kgs(g.kg) + ' kg' + (g.to ? `, Ziel ${kgs(g.to)}` : '') : '';
+  const ago = d => d === t ? 'heute' : d === t - 1 ? 'gestern' : `vor ${t - d} Tagen`;
+  html($('gbody'), `<div id="gtop"><p class="big1"><b>${n}</b><span>/${goal} diese Woche</span></p><div id="gw" role="img" aria-label="Trainingstage der letzten acht Wochen: ${[7, 6, 5, 4, 3, 2, 1, 0].map(i => per(m0 - 7 * i)).join(', ')}">${[7, 6, 5, 4, 3, 2, 1, 0].map(i => { const k = per(m0 - 7 * i); return `<span title="Woche ab ${short(m0 - 7 * i)}: ${k} von ${goal}">${Array.from({ length: Math.max(goal, k) }, (_, j) => `<i class="${j < k ? 'y' : ''}"></i>`).join('')}</span>`; }).join('')}</div></div>`
+    + (L.slice(0, 2).map(w => `<div class="it"><button class="t" data-a="gymw" data-id="${esc(w.id)}" data-k="g${esc(w.id)}">${esc(w.name)}<small>${ago(C.num(w.date))}${facts(w) ? ', ' + facts(w) : ''}</small></button></div>`).join('') || '<p class="m">Noch kein Training im Gym-Tracker.</p>')
+    + (L.length > 2 ? `<button class="fold" data-a="gyms" data-k="gyms">Alle Trainings<svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>` : ''));
+}
+const gymRow = w => `<div class="it"><button type="button" class="t" data-a="gymw" data-id="${esc(w.id)}">${esc(w.name)}<small>${short(C.num(w.date))}${facts(w) ? ', ' + facts(w) : ''}</small></button></div>`;
+function showGym(id) {
+  const w = Gym.data?.list.find(x => x.id === id), end = '<div class="end">' + (w ? '<button class="quiet l" value="all">Alle Trainings</button>' : '<button class="del l" value="off">Gym-Tracker trennen</button>') + '<button class="glow" value="x">Schließen</button></div>';
+  open(w ? `<h2>${esc(w.name)}</h2><p class="m">${fmt(C.num(w.date), { weekday: 'long', day: 'numeric', month: 'long' })}${facts(w) ? ', ' + facts(w) : ''}</p>${w.ex.map(e => `<div class="gx"><b>${esc(e.n)}</b><p>${e.s.map(s => `<span>${esc(s)}</span>`).join('')}</p></div>`).join('')}${end}` : `<h2>Trainings</h2>${(Gym.data?.list || []).map(gymRow).join('')}${end}`,
+    a => a === 'all' ? showGym() : a === 'off' ? Gym.out().then(() => { dlg.close(); toast('Gym-Tracker getrennt'); }) : dlg.close()); F.onchange = null;
+}
+
 function rToday() {
+  rFood(); rGym();
   const t = today(), now = C.nowAbs(), ev = events(), list = C.expand(ev, t, t + 45), day = list.filter(x => x.day === t || (!x.all && x.s < t * C.DAY && x.e > t * C.DAY)), y = new Date().getFullYear();
   $('dd').textContent = fmt(t, { day: 'numeric' }); $('dm').textContent = fmt(t, { month: 'long' }); $('dw').textContent = long(t) + (C.holiday(t) ? ', ' + C.holiday(t) : '');
   const y0 = C.num(y + '-01-01'), y1 = C.num(y + 1 + '-01-01'), left = y1 - t, pc = Math.floor((t - y0 + 1) / (y1 - y0) * 100);
   $('ring').setAttribute('stroke-dasharray', `${pc} 100`); $('yp').textContent = pc + '%'; $('yl').textContent = left === 1 ? `morgen ist ${y + 1}` : `noch ${left} Tage bis ${y + 1}`;
   const cur = list.find(x => !x.all && x.s <= now && x.e > now), nx = list.find(x => !x.all && x.s > now && !x.ev.done);
   const inn = m => m < 60 ? `in ${m} Min` : m < 1440 ? `in ${Math.floor(m / 60)} Std ${m % 60 ? m % 60 + ' Min' : ''}` : '';
-  html($('next'), cur ? `<b>${esc(cur.ev.title)}</b>läuft bis ${h(cur.e)}` : nx ? `<b>${esc(nx.ev.title)}</b>Als Nächstes, ${nx.day === t ? '' : nx.day === t + 1 ? 'morgen ' : short(nx.day) + ' '}${h(nx.s)}${nx.day - t > 1 ? '' : ', ' + inn(nx.s - now)}` : '<b>Alles frei</b>Kein Termin in Sicht');
+  html($('next'), cur ? `<b>${esc(cur.ev.title)}</b>läuft bis ${h(cur.e)}` : nx ? `<b>${esc(nx.ev.title)}</b>Als Nächstes, ${nx.day === t ? '' : nx.day === t + 1 ? 'morgen ' : short(nx.day) + ' '}${h(nx.s)}${inn(nx.s - now) && ', ' + inn(nx.s - now)}` : '<b>Alles frei</b>Kein Termin in Sicht');
   sky(day, now);
 
   const row = x => planRow(x, now, cur === x);
@@ -389,7 +449,7 @@ function settings() {
 <label>Gläser Wasser am Tag<select id="f_wa">${opt([4, 5, 6, 7, 8, 9, 10, 12].map(n => [n, n]), s.water)}</select></label></div>
 <label class="sw" style="margin-top:14px"><input type="checkbox" id="f_f" ${s.free ? 'checked' : ''}>Feiertage, Heiligabend und Silvester freihalten</label>
 <p class="up">Konto</p><p class="m">${esc(Store.state.mail)}</p>
-<div class="end"><button class="del l" value="out">Abmelden</button><button class="quiet" value="x">Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => { if (a === 'out') return Store.logout().then(ok => ok ? dlg.close() : say('Es ist noch nicht alles hochgeladen. Versuch es mit Netz noch mal.')); dlg.close(); if (a !== 'ok') return;
+<div class="end"><button class="del l" value="out">Abmelden</button><button class="quiet" value="x">Abbrechen</button><button class="glow" value="ok">Speichern</button></div>`, a => { if (a === 'out') return Store.logout().then(ok => ok ? (Gym.out(), dlg.close()) : say('Es ist noch nicht alles hochgeladen. Versuch es mit Netz noch mal.')); dlg.close(); if (a !== 'ok') return;
     const n = { t: 'settings', from: +v('f_a'), to: +v('f_b'), sleep: +v('f_sl'), buf: +v('f_bu'), max: +v('f_mx'), lmax: +v('f_lm'), lzeit: v('f_lz'), water: +v('f_wa'), free: on('f_f') };
     n.lmax !== s.lmax || n.lzeit !== s.lzeit ? relearn({ ...C.DEF, ...n }, [['settings', n]]) : change([['settings', n]], 'Gespeichert'); }); F.onchange = null;
 }
@@ -441,6 +501,7 @@ function enter(text, src) {
   text = text.trim(); if (!text) { toast('Schreib erst etwas auf.'); return false; }
   if (!ready) { toast('Noch nicht verbunden, bitte kurz warten.'); return false; }
   if (/^(bitte\s+)?(alles\s+|letztes\s+)?(rückgängig|undo)(\s+machen)?[.!]?$/i.test(text)) { const u = back.at(-1); u ? (u(), toast('Rückgängig gemacht')) : toast('Es gibt gerade nichts zum Rückgängigmachen.'); return ''; }
+  if (Essen.only(text)) return eat(text); // „Döner 700 kcal“
   /* „Mathe fällt aus“ meint die Vorlesung. Lernblöcke zählen nur mit, wenn es im Text ums Lernen geht. */
   const lern = /lern|vorbereit/i.test(text), X = new Set(tasks().filter(t => t.exam).map(t => t.id)), docs = [...D].filter(([id, d]) => lern || !X.has(id) && !X.has(d.task)).map(([id, d]) => ({ ...d, id }));
   const items = Lesen.read(text, docs, C.nowAbs());
@@ -537,6 +598,7 @@ const ACT = {
   task: b => { const done = !D.get(b.dataset.id).done, l = tickTask(b.dataset.id, done); change(l, done ? (l.some(x => !x[1]) ? 'Erledigt, offene Slots sind wieder frei' : 'Erledigt') : 'Wieder offen', true); },
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
   dot: b => { const d = C.str(+b.dataset.day), o = dayDoc(d), done = { ...o.done }; done[b.dataset.id] ? delete done[b.dataset.id] : done[b.dataset.id] = true; change([['d_' + d, { ...o, done }]], '', true); },
+  food: b => editFood(b.dataset.id), nofood: b => change([[b.dataset.id, null]], 'Gelöscht', true), kall: () => { kAll = !kAll; render(); }, kgoal: () => editGoal(), gymw: b => showGym(b.dataset.id), gyms: () => showGym(),
   water: b => { const d = C.str(today()), o = dayDoc(d); change([['d_' + d, { ...o, water: Math.max(0, Math.min(30, (o.water || 0) + +b.dataset.n)) }]], '', true); },
   wk: b => { sel += 7 * +b.dataset.n; render(); }, day: b => { sel = +b.dataset.day; render(); }, now: () => { sel = today(); render(); }, go: b => go('woche', +b.dataset.day),
 };
@@ -551,6 +613,8 @@ $('plus').onclick = brain; $('sort1').onclick = send; $('gear').onclick = settin
 $('jumpd').onchange = e => { if (C.isD(e.target.value)) { sel = C.num(e.target.value); render(); } }; $('jumpd').onclick = e => { try { e.target.showPicker(); } catch (x) {} };
 const field = (f, i, src, go) => { f.onsubmit = e => { e.preventDefault(); if (!i.value.trim()) return; const left = go ? (go(i.value.trim()) ? '' : false) : enter(i.value, src); if (left !== false) i.value = left; }; };
 field($('say'), $('sayi'), 'week'); field($('addt'), $('addi'), 'todo'); field($('usay'), $('usayi'), 'uni');
+$('keat').onsubmit = e => { e.preventDefault(); const i = $('keati'); if (!i.value.trim()) return; const left = eat(i.value); if (left !== false) i.value = left; i.focus(); };
+$('glog').onsubmit = async e => { e.preventDefault(); const b = $('glog').querySelector('button'); if (b.disabled) return; b.disabled = true; $('gl_e').textContent = ''; const err = await Gym.login(v('gl_m'), $('gl_p').value); b.disabled = false; $('gl_e').textContent = err; if (!err) $('gl_p').value = ''; };
 $('exams').addEventListener('submit', e => { e.preventDefault(); const f = e.target, i = f.querySelector('input'), s = i.value.trim(), m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:h|std\.?|stunden?)(?=\s|$)/i), name = s.replace(m?.[0] ?? '', ' ').replace(/\s+lernen\s*$/i, '').replace(/\s+/g, ' ').trim(); if (!name) return; i.value = ''; if (!study(f.dataset.exam, name, m ? Math.min(6000, Math.round(parseFloat(m[1].replace(',', '.')) * 4) * 15) : 0)) i.value = s; });
 for (const f of document.querySelectorAll('.top form')) field(f, f.querySelector('input'), '', s => { const p = Lesen.parse(s, C.nowAbs()), t = p.type === 'task' && p.title; return commit([{ type: 'task', title: t || s, area: p.area, due: t ? p.due : '', min: t && !p.guess ? Math.ceil((p.min || 0) / 15) * 15 : 0, top: C.str(today()) }]); });
 addEventListener('keydown', e => { if (dlg.open || !Store.state.in || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'n') { e.preventDefault(); brain(); } else if (tab === 'woche' && e.key === 'ArrowLeft') ACT.wk({ dataset: { n: -1 } }); else if (tab === 'woche' && e.key === 'ArrowRight') ACT.wk({ dataset: { n: 1 } }); else if (e.key === 't') ACT.now(); });
@@ -580,5 +644,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
   navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) { neu = true; fresh(); } }); document.addEventListener('visibilitychange', fresh);
 }
 { const h = location.hash.slice(1); if (h === 'woche' || h === 'uni') tab = h; }
-Store.start(render);
+Store.start(render); Gym.start(render);
 }

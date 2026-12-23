@@ -5,7 +5,7 @@
 <title>Planer 2027</title>
 <meta name="description" content="Persönlicher Wochenplaner">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://owhkgzrfixhohusowjmu.supabase.co wss://owhkgzrfixhohusowjmu.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://owhkgzrfixhohusowjmu.supabase.co wss://owhkgzrfixhohusowjmu.supabase.co https://imrulxbbrpiizsqxzngu.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05060b">
 <link rel="manifest" href="manifest.json">
@@ -71,6 +71,15 @@
       <div id="water"><button id="glass" data-a="water" data-n="1" aria-label="Ein Glas getrunken"><svg viewBox="0 0 80 104" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4ff"/><stop offset="1" stop-color="#7f90ff"/></linearGradient><clipPath id="wc"><path d="M8 6h64l-7 88a5 5 0 0 1-5 4H20a5 5 0 0 1-5-4z"/></clipPath></defs><g clip-path="url(#wc)"><rect id="wf" x="0" y="0" width="80" height="104" fill="url(#wg)"/></g><path d="M8 6h64l-7 88a5 5 0 0 1-5 4H20a5 5 0 0 1-5-4z" fill="none" stroke="#aab6ff" stroke-opacity=".5" stroke-width="2"/></svg></button>
       <div><p id="wn"></p><p id="wl" class="m"></p><div class="row"><button class="ico" data-a="water" data-n="-1" aria-label="Ein Glas weniger"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ico glow" data-a="water" data-n="1" aria-label="Ein Glas mehr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div></section>
   </div>
+  <div class="col">
+    <section class="tile" id="kcal"><h2><svg viewBox="0 0 24 24"><path d="M12 7.500c-1.500-1.800-7-1.700-7 4C5 16 8 20 10 20c.8 0 1.200-.4 2-.4s1.200.4 2 .4c2 0 5-4 5-8.500 0-5.700-5.500-5.800-7-4zM12 7.500C12 5.500 13 4 15 3.500"/></svg>Kalorien<button class="mini" data-a="kgoal" id="kgoal">Ziel</button></h2>
+      <div id="ksum"></div>
+      <form id="keat"><input id="keati" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Was hast du gegessen?" placeholder="250 g Skyr, 2 Eier, Döner"><button class="ico" aria-label="Eintragen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></form>
+      <div id="klist"></div></section>
+    <section class="tile" id="gym"><h2><svg viewBox="0 0 24 24"><path d="M4 9.500v5M7 7v10M17 7v10M20 9.500v5M7 12h10"/></svg>Gym<span class="m" id="gbw"></span></h2>
+      <form id="glog" hidden><p class="m">Melde dich einmal mit deinem Gym-Tracker-Konto an, dann stehen deine Trainings hier. Der Planer liest sie nur.</p><input id="gl_m" type="email" autocomplete="username" required aria-label="E-Mail" placeholder="E-Mail"><input id="gl_p" type="password" autocomplete="current-password" required aria-label="Passwort" placeholder="Passwort"><p id="gl_e" role="alert"></p><button class="glow">Verbinden</button></form>
+      <div id="gbody"></div></section>
+  </div>
 </main>
 
 <main id="woche" hidden>
@@ -104,7 +113,9 @@
 <script src="supabase.js"></script>
 <script src="core.js"></script>
 <script src="lesen.js"></script>
+<script src="essen.js"></script>
 <script src="store.js"></script>
+<script src="gym.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
