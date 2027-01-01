@@ -166,10 +166,12 @@ function rToday() {
   $('todn').textContent = n ? n + ' offen' : ''; html($('todos'), open.map(x => item(x, ev)).join('') || (ready ? '<p class="m">Nichts offen.</p>' : ''));
 
   const H = all('habit').sort((a, b) => (a.at || 0) - (b.at || 0)), m0 = mon(t), did = (h, d) => !!D.get('d_' + C.str(d))?.done?.[h.id];
-  html($('habits'), H.filter(h => !h.paused).map(h => {
+  const cg = chals().map(chalRow).join('');
+  html($('habits'), cg + H.filter(h => !h.paused).map(h => {
     const wk = m => [0, 1, 2, 3, 4, 5, 6].filter(i => did(h, m + i)).length, n = wk(m0), f = h.freq || 7; let s = n >= f ? 1 : 0; for (let m = m0 - 7; wk(m) >= f; m -= 7) s++;
     return habitRow(h, m0, `${n >= f ? 'Wochenziel geschafft' : `noch ${f - n}× diese Woche`}${s > 1 ? `, ${s} Wochen in Folge` : ''}`);
-  }).join('') + H.filter(h => h.paused).map(h => `<div class="it"><button class="t m" data-a="habit" data-id="${esc(h.id)}">${esc(h.name)}<small>pausiert</small></button><button class="chip" data-a="resume" data-id="${esc(h.id)}">Einschalten</button></div>`).join('') || (ready ? '<p class="m">Noch keine Habits.</p>' : ''));
+  }).join('') + H.filter(h => h.paused).map(h => `<div class="it"><button class="t m" data-a="habit" data-id="${esc(h.id)}">${esc(h.name)}<small>pausiert</small></button><button class="chip" data-a="resume" data-id="${esc(h.id)}">Einschalten</button></div>`).join('') || (ready && !cg ? '<p class="m">Noch keine Habits.</p>' : ''));
+  rChal();
 
   const g = D.get('d_' + ts)?.water || 0, goal = S().water;
   html($('wn'), `${g}<span>/${goal}</span>`); $('wl').textContent = `${(g * .25).toLocaleString('de-DE')} Liter${g >= goal ? ', Ziel erreicht' : ''}`; $('wf').style.transform = `translateY(${98 - Math.min(1, g / goal) * 84}px)`;
@@ -178,6 +180,24 @@ function rToday() {
 function habitRow(h, m0, note) {
   const t = today(), on = i => !!D.get('d_' + C.str(m0 + i))?.done?.[h.id], W = [0, 1, 2, 3, 4, 5, 6];
   return `<div class="hb"><div class="row"><button class="t" data-a="habit" data-id="${esc(h.id)}" data-k="h${esc(h.id)}">${esc(h.name)}<small>${note}</small></button><b>${W.filter(on).length}<span>/${h.freq || 7}</span></b></div><div class="dots">${W.map(i => `<button data-a="dot" data-id="${esc(h.id)}" data-day="${m0 + i}" data-k="d${esc(h.id)}${i}" class="${on(i) ? 'y' : ''} ${m0 + i === t ? 'n' : ''}" aria-pressed="${on(i)}" aria-label="${esc(h.name)}, ${long(m0 + i)}" ${m0 + i > t ? 'disabled' : ''}><i></i>${wd(m0 + i)}</button>`).join('')}</div></div>`;
+}
+/* ---------- Challenge (t: chal): from = erster Tag, days = Anzahl pro Tag. Abgehakt wird wie bei Habits im Tageseintrag (done). Nach dem Ende bleibt sie noch eine Woche stehen. ---------- */
+function chal(c) {
+  const t = today(), a = C.num(c.from), L = c.days.map((n, i) => ({ n, d: a + i, on: !!D.get('d_' + C.str(a + i))?.done?.[c.id], easy: i > 0 && n < c.days[i - 1] }));
+  return { L, now: L[t - a], sum: L.reduce((q, x) => q + x.n, 0), got: L.reduce((q, x) => q + (x.on ? x.n : 0), 0), miss: L.filter(x => x.d < t && !x.on).length, a, end: a + L.length - 1 };
+}
+const chals = () => all('chal').filter(c => c.days?.length && today() <= C.num(c.from) + c.days.length + 6);
+function chalRow(c) {
+  const s = chal(c), w = s.now, t = today(), big = Math.max(...c.days), open = s.miss ? `, ${s.miss === 1 ? 'ein Tag' : s.miss + ' Tage'} offen` : '';
+  return `<div class="cg"><div class="row">${w ? ck(w.on, 'chk', c.id, `${w.n} ${c.title} heute geschafft`) : ''}<button class="t" data-a="chal" data-id="${esc(c.id)}" data-k="c${esc(c.id)}">${w ? `${w.n} ${esc(c.title)}` : esc(c.title)}<small>${s.got >= s.sum ? 'Challenge geschafft' : w ? `Tag ${t - s.a + 1} von ${s.L.length}${open}` : t < s.a ? `Startet am ${fmt(s.a, { day: 'numeric', month: 'long' })}` : `Vorbei${open}`}</small></button><b>${N0(s.got)}<span>/${N0(s.sum)}</span></b></div><button class="cs" data-a="chal" data-id="${esc(c.id)}" tabindex="-1" aria-hidden="true">${s.L.map(x => `<i class="${x.on ? 'y' : ''} ${x.d === t ? 'n' : ''}" style="height:${Math.round(x.n / big * 100)}%"></i>`).join('')}</button></div>`;
+}
+function rChal() {
+  const el = $('chd'); if (!el || !dlg.open) return; const c = D.get(el.dataset.id); if (!c) return dlg.close(); const s = chal({ ...c, id: el.dataset.id }), t = today();
+  html(el, `<p class="big1"><b>${N0(s.got)}</b><span>/${N0(s.sum)}</span><em>${s.got >= s.sum ? 'geschafft' : `noch ${N0(s.sum - s.got)}`}</em></p>${meter(s.got, s.sum, c.title)}<div class="cd7">${[0, 1, 2, 3, 4, 5, 6].map(i => `<span>${wd(mon(t) + i)}</span>`).join('')}${s.L.map((x, i) => `<button type="button" data-a="dot" data-id="${esc(el.dataset.id)}" data-day="${x.d}" data-k="x${x.d}" ${i ? '' : `style="grid-column:${C.dow(x.d) + 1}"`} class="${x.on ? 'y' : ''} ${x.d === t ? 'n' : ''} ${x.easy ? 'e' : ''}" aria-pressed="${x.on}" aria-label="${fmt(x.d, { day: 'numeric', month: 'long' })}, ${x.n} ${esc(c.title)}" ${x.d > t ? 'disabled' : ''}><small>${fmt(x.d, { day: 'numeric' })}</small><b>${x.n}</b></button>`).join('')}</div>${s.L.some(x => x.easy) ? '<p class="m ce"><i></i>leichter Tag</p>' : ''}`);
+}
+function showChal(id) {
+  const c = D.get(id); if (!c) return;
+  open(`<h2>${esc(c.title)}</h2><div id="chd" data-id="${esc(id)}"></div><div class="end"><button class="del l" value="del">Löschen</button><button class="glow" value="x">Fertig</button></div>`, a => { dlg.close(); if (a === 'del') change([[id, null]], 'Challenge gelöscht', true); }); F.onchange = null; rChal();
 }
 function item(x, ev) {
   const b = blocksOf(x.id, ev), nb = b.find(e => !e.done && C.num(e.date) * C.DAY + C.min(e.start) + len(e) > C.nowAbs()), t = today(), r = rest(x, ev), bits = [];
@@ -870,6 +890,7 @@ const ACT = {
   zwann: b => editEtappe(b.dataset.id, +b.dataset.n),
   star: b => { const t = D.get(b.dataset.id), s = C.str(today()); if (t.top !== s && tasks().filter(x => x.top === s).length >= 3) return toast('Es sind schon drei. Nimm erst einen Stern weg.'); change([[b.dataset.id, { ...t, top: t.top === s ? '' : s }]], '', true); },
   dot: b => { const d = C.str(+b.dataset.day), o = dayDoc(d), done = { ...o.done }; done[b.dataset.id] ? delete done[b.dataset.id] : done[b.dataset.id] = true; change([['d_' + d, { ...o, done }]], '', true); },
+  chal: b => showChal(b.dataset.id), chk: b => ACT.dot({ dataset: { id: b.dataset.id, day: today() } }),
   iview: b => { LS(IVIEW, b.dataset.v); render(); }, isel: b => { isel = isel === b.dataset.id ? '' : b.dataset.id; render(); }, ishut: b => { const i = b.dataset.id; shut.has(i) ? shut.delete(i) : shut.add(i); saveShut(); render(); }, iedit: b => editIdee(b.dataset.id), itodo: b => ideaTo(b.dataset.id), iziel: b => ideaTo(b.dataset.id, true),
   iopen: b => { const m = made(D.get(b.dataset.id)); if (m) D.get(m[1]).t === 'goal' ? editZiel(m[1]) : editTask(m[1]); },
   ziel: b => editZiel(b.dataset.id), zstand: b => editStand(b.dataset.id), zy: b => { zy = zyear() + +b.dataset.n; render(); }, rw: b => { rw = Math.min(mon(today()), rmon() + 7 * +b.dataset.n); render(); }, go2: b => go(b.dataset.to), review: () => { const m = mon(sel) < mon(today()) ? mon(sel) : null; go('rueck'); if (m) { rw = m; render(); } }, rcal: () => go('woche', rmon() === mon(today()) ? today() : rmon()), catch: () => replan(missed()), reclash: () => replan(trouble().filter(x => x.why === 'clash')),
